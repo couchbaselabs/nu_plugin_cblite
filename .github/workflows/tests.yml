@@ -1,0 +1,311 @@
+name: Tests
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main]
+
+env:
+  CARGO_TERM_COLOR: always
+  NU_VERSION: "0.111.0"
+  PLUGIN_CONFIG: /home/runner/.config/nushell/plugin.msgpackz
+  CBL_VERSION: "4.0.3"           # Pin to a specific version (e.g. "3.2.1"), or leave empty for latest
+  CBL_VS_VERSION: "1.0.0"  # Couchbase Lite Vector Search extension version
+
+jobs:
+  # ── Unit tests (cargo) ──────────────────────────────────────────────────────
+  unit:
+    name: Unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install system dependencies
+        run: sudo apt-get update && sudo apt-get install -y libssl-dev pkg-config curl
+
+      - name: Install Couchbase Lite C (enterprise)
+        run: |
+          curl -O https://packages.couchbase.com/releases/couchbase-release/couchbase-release-1.0-noarch.deb
+          sudo apt install -y ./couchbase-release-1.0-noarch.deb
+          sudo apt-get update
+          if [ -n "$CBL_VERSION" ]; then
+            sudo apt-get install -y libcblite="$CBL_VERSION" libcblite-dev="$CBL_VERSION"
+          else
+            sudo apt-get install -y libcblite libcblite-dev
+          fi
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: ${{ runner.os }}-cargo-
+
+      - name: cargo test
+        run: cargo test --verbose 2>&1 | tee /tmp/cargo-test.log
+        continue-on-error: true
+
+      - name: Convert cargo output to CTRF
+        if: always()
+        run: |
+          python3 - <<'EOF'
+          import json, re, sys
+
+          log = open("/tmp/cargo-test.log").read()
+          tests = []
+          for m in re.finditer(r"test (.+?) \.\.\. (ok|FAILED|ignored)", log):
+              name, result = m.group(1), m.group(2)
+              tests.append({
+                  "name": name,
+                  "status": "passed" if result == "ok" else ("skipped" if result == "ignored" else "failed"),
+                  "duration": 0
+              })
+
+          passed = sum(1 for t in tests if t["status"] == "passed")
+          failed = sum(1 for t in tests if t["status"] == "failed")
+          skipped = sum(1 for t in tests if t["status"] == "skipped")
+
+          report = {
+              "reportFormat": "CTRF",
+              "specVersion": "0.0.0",
+              "results": {
+                  "tool": {"name": "cargo test"},
+                  "summary": {
+                      "tests": len(tests), "passed": passed,
+                      "failed": failed, "skipped": skipped,
+                      "pending": 0, "other": 0, "start": 0, "stop": 0
+                  },
+                  "tests": tests,
+                  "environment": {"appName": "nu_plugin_cblite", "buildName": "unit"}
+              }
+          }
+          json.dump(report, open("ctrf-report-unit.json", "w"), indent=2)
+          print(f"Unit: {passed} passed, {failed} failed, {skipped} skipped")
+          sys.exit(1 if failed > 0 else 0)
+          EOF
+
+      - name: Upload unit test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ctrf-unit
+          path: ctrf-report-unit.json
+          retention-days: 30
+
+  # ── Build + integration tests ───────────────────────────────────────────────
+  integration:
+    name: Integration tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install system dependencies
+        run: sudo apt-get update && sudo apt-get install -y libssl-dev pkg-config curl
+
+      - name: Install Couchbase Lite C (enterprise)
+        run: |
+          curl -O https://packages.couchbase.com/releases/couchbase-release/couchbase-release-1.0-noarch.deb
+          sudo apt install -y ./couchbase-release-1.0-noarch.deb
+          sudo apt-get update
+          if [ -n "$CBL_VERSION" ]; then
+            sudo apt-get install -y libcblite="$CBL_VERSION" libcblite-dev="$CBL_VERSION"
+          else
+            sudo apt-get install -y libcblite libcblite-dev
+          fi
+
+      - name: Install Couchbase Lite Vector Search extension
+        run: |
+          curl -sSL "https://packages.couchbase.com/releases/couchbase-lite-vector-search/$CBL_VS_VERSION/couchbase-lite-vector-search-$CBL_VS_VERSION-linux-x86_64.zip" \
+            -o /tmp/cbl-vector-search.zip
+          unzip -j /tmp/cbl-vector-search.zip 'lib/*' -d /tmp/cbl-vs-lib
+          sudo cp /tmp/cbl-vs-lib/CouchbaseLiteVectorSearch.so /usr/local/lib/
+          sudo cp /tmp/cbl-vs-lib/libgomp.so.1 /tmp/cbl-vs-lib/libgomp.so.1.0.0 /usr/local/lib/
+          sudo ldconfig
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: ${{ runner.os }}-cargo-
+
+      - name: Build plugin (enterprise)
+        run: cargo build --features enterprise
+
+      - name: Install Nu ${{ env.NU_VERSION }}
+        run: |
+          TARBALL="nu-${{ env.NU_VERSION }}-x86_64-unknown-linux-gnu.tar.gz"
+          curl -sSL "https://github.com/nushell/nushell/releases/download/${{ env.NU_VERSION }}/$TARBALL" \
+            | tar -xz -C /tmp
+          sudo install "/tmp/nu-${{ env.NU_VERSION }}-x86_64-unknown-linux-gnu/nu" /usr/local/bin/nu
+
+      - name: Register plugin
+        run: |
+          mkdir -p "$(dirname "$PLUGIN_CONFIG")"
+          nu --plugin-config "$PLUGIN_CONFIG" -c "plugin add ./target/debug/nu_plugin_cbl"
+
+      - name: Run integration tests
+        working-directory: tests
+        run: |
+          nu --plugin-config "$PLUGIN_CONFIG" cblite_integration_test.nu
+        continue-on-error: true
+
+      - name: Upload integration test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ctrf-integration
+          path: tests/ctrf-report.json
+          retention-days: 30
+
+  # ── Acceptance tests (requires Docker + Couchbase sandbox) ─────────────────
+  acceptance:
+    name: Acceptance tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install system dependencies
+        run: sudo apt-get update && sudo apt-get install -y libssl-dev pkg-config curl
+
+      - name: Install Couchbase Lite C (enterprise)
+        run: |
+          curl -O https://packages.couchbase.com/releases/couchbase-release/couchbase-release-1.0-noarch.deb
+          sudo apt install -y ./couchbase-release-1.0-noarch.deb
+          sudo apt-get update
+          if [ -n "$CBL_VERSION" ]; then
+            sudo apt-get install -y libcblite="$CBL_VERSION" libcblite-dev="$CBL_VERSION"
+          else
+            sudo apt-get install -y libcblite libcblite-dev
+          fi
+
+      - name: Install Couchbase Lite Vector Search extension
+        run: |
+          curl -sSL "https://packages.couchbase.com/releases/couchbase-lite-vector-search/$CBL_VS_VERSION/couchbase-lite-vector-search-$CBL_VS_VERSION-linux-x86_64.zip" \
+            -o /tmp/cbl-vector-search.zip
+          unzip -j /tmp/cbl-vector-search.zip 'lib/*' -d /tmp/cbl-vs-lib
+          sudo cp /tmp/cbl-vs-lib/CouchbaseLiteVectorSearch.so /usr/local/lib/
+          sudo cp /tmp/cbl-vs-lib/libgomp.so.1 /tmp/cbl-vs-lib/libgomp.so.1.0.0 /usr/local/lib/
+          sudo ldconfig
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: ${{ runner.os }}-cargo-
+
+      - name: Build plugin (enterprise)
+        run: cargo build --features enterprise
+
+      - name: Install Nu ${{ env.NU_VERSION }}
+        run: |
+          TARBALL="nu-${{ env.NU_VERSION }}-x86_64-unknown-linux-gnu.tar.gz"
+          curl -sSL "https://github.com/nushell/nushell/releases/download/${{ env.NU_VERSION }}/$TARBALL" \
+            | tar -xz -C /tmp
+          sudo install "/tmp/nu-${{ env.NU_VERSION }}-x86_64-unknown-linux-gnu/nu" /usr/local/bin/nu
+
+      - name: Register plugin
+        run: |
+          mkdir -p "$(dirname "$PLUGIN_CONFIG")"
+          nu --plugin-config "$PLUGIN_CONFIG" -c "plugin add ./target/debug/nu_plugin_cbl"
+
+      - name: Run acceptance tests
+        working-directory: tests
+        run: |
+          nu --plugin-config "$PLUGIN_CONFIG" cblite_acceptance_test.nu
+        continue-on-error: true
+
+      - name: Upload acceptance test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ctrf-acceptance
+          path: tests/ctrf-report-acceptance.json
+          retention-days: 30
+
+  # ── Collect all reports ─────────────────────────────────────────────────────
+  reports:
+    name: Archive test reports
+    runs-on: ubuntu-latest
+    needs: [unit, integration, acceptance]
+    if: always()
+    steps:
+      - name: Download all CTRF reports
+        uses: actions/download-artifact@v4
+        with:
+          pattern: ctrf-*
+          merge-multiple: true
+          path: reports/
+
+      - name: List reports
+        run: ls -lh reports/
+
+      - name: Merge CTRF reports
+        run: |
+          python3 - <<'EOF'
+          import json, glob, os
+
+          reports = []
+          for path in sorted(glob.glob("reports/*.json")):
+              try:
+                  reports.append(json.load(open(path)))
+              except Exception as e:
+                  print(f"Skipping {path}: {e}")
+
+          if not reports:
+              print("No reports found")
+              exit(0)
+
+          all_tests, total = [], {"tests":0,"passed":0,"failed":0,"skipped":0,"pending":0,"other":0,"start":0,"stop":0}
+          for r in reports:
+              s = r.get("results", {}).get("summary", {})
+              for k in ["tests","passed","failed","skipped","pending","other"]:
+                  total[k] = total.get(k, 0) + s.get(k, 0)
+              all_tests += r.get("results", {}).get("tests", [])
+
+          merged = {
+              "reportFormat": "CTRF",
+              "specVersion": "0.0.0",
+              "results": {
+                  "tool": {"name": "nu_plugin_cblite"},
+                  "summary": total,
+                  "tests": all_tests,
+                  "environment": {"appName": "nu_plugin_cblite", "buildName": "all"}
+              }
+          }
+          json.dump(merged, open("reports/ctrf-report-all.json", "w"), indent=2)
+          print(f"Merged {len(reports)} reports: {total['passed']} passed, {total['failed']} failed")
+          EOF
+
+      - name: Upload merged report
+        uses: actions/upload-artifact@v4
+        with:
+          name: ctrf-all
+          path: reports/ctrf-report-all.json
+          retention-days: 90
+
+      - name: Fail if any tests failed
+        run: |
+          python3 - <<'EOF'
+          import json, sys
+          r = json.load(open("reports/ctrf-report-all.json"))
+          failed = r["results"]["summary"]["failed"]
+          if failed > 0:
+              print(f"{failed} test(s) failed")
+              sys.exit(1)
+          print("All tests passed")
+          EOF

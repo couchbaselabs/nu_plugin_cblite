@@ -1,0 +1,831 @@
+#!/usr/bin/env nu
+
+# Import setup helpers
+source ./setup.nu
+source ./ctrf_reporter.nu
+source ./test_utils.nu
+
+# Test configuration
+let test_db_name = "memory"
+let test_db2_name = "memory2"
+let test_dir = "./test_data"
+let db1_schema_export = $"($test_dir)/db1_schema_export.json"
+
+# Test 1: Initialize plugin and verify status
+def test_plugin_initialization [] {
+    print "\n🧪 1 Testing plugin initialization..."
+
+    let init_success = exec_command { cbm init } "Plugin initialization"
+
+    let status_result = exec_command { cbm status } "Plugin status check"
+    let status_value = if $status_result.success {
+        $status_result.response | into string | str trim | str contains "true"
+    } else {
+        false
+    }
+    let status_success = assert_true $status_value "Plugin status check"
+
+    # Return test result with collected output
+    {
+        name: "test_plugin_initialization",
+        success: ($init_success.success and $status_success),
+        stdout: ($init_success.stdout ++ $status_result.stdout),
+        stderr: ($init_success.stderr ++ $status_result.stderr)
+    }
+}
+
+# Test 2: Create memory database
+def test_create_memory_database [] {
+    print "\n🧪 2 Testing memory database creation..."
+
+    # Wipe any database left from a previous run so tests start from a clean state.
+    mkdir $test_dir
+    rm -rf $"($test_dir)/($test_db_name).cblite2"
+
+    # Register and open a fresh handle to the newly created database.
+    let register_success = exec_command { cbm-env register cbl $test_db_name $test_dir } $"Register ($test_db_name) database"
+    # Use must come after register so the active handle points at the new file.
+    let use_success = exec_command { cbm-env use cbl $test_db_name } $"Use ($test_db_name) database"
+
+    # Verify database exists
+    let exists_result = exec_command { cbl db exists $test_db_name $test_dir } $"Check if database ($test_db_name) exists"
+    let exists_value = if $exists_result.success {
+        $exists_result.response | into string | str trim | str contains "true"
+    } else {
+        false
+    }
+
+    let exists_success = assert_true $exists_value $"Database ($test_db_name) exists"
+
+    # Return test result with collected output
+    {
+        name: "test_create_memory_database",
+        success: ($register_success.success and $use_success.success and $exists_success),
+        stdout: ($register_success.stdout ++ $use_success.stdout ++ $exists_result.stdout),
+        stderr: ($register_success.stderr ++ $use_success.stderr ++ $exists_result.stderr)
+    }
+}
+
+# Test 3: Add scopes and collections
+def test_scopes_and_collections [] {
+    print "\n🧪 3 Testing scopes and collections creation..."
+
+
+    # Add query collection in semcache scope
+    let query_success = exec_command { cbl collection create semcache query } "Create query collection in semcache"
+
+    # Add conversation collection in rag scope
+    let conversation_success = exec_command { cbl collection create rag conversation } "Create conversation collection in rag"
+
+    # Add documentation collection in rag scope
+    let docs_success = exec_command { cbl collection create rag documentation } "Create documentation collection in rag"
+
+    let scope_exist = exec_command {cbl scope | where name in ["rag", "semcache"] | length | $in == 2 } "Scopes exists"
+    let verify_scope_exist = assert_true $scope_exist.response "Scope exists"
+
+    let collection_exist = exec_command { cbm-env use cbl $test_db_name; cbm-env scope rag; cbl collection | where name in ["documentation", "conversation"] | length | $in == 2 } "Verify collections exist in rag scope"
+    let verify_collection_exist = assert_true $collection_exist.response "Collections exists"
+
+    # Return test result with collected output
+    {
+        name: "test_scopes_and_collections",
+        success: ($query_success.success and $conversation_success.success and $docs_success.success and $scope_exist.success and $verify_scope_exist and $verify_collection_exist),
+        stdout: ($query_success.stdout ++ $conversation_success.stdout ++ $docs_success.stdout ++ $scope_exist.stdout ++ $collection_exist.stdout),
+        stderr: ($query_success.stderr ++ $conversation_success.stderr ++ $docs_success.stderr ++ $scope_exist.stderr ++ $collection_exist.stderr)
+    }
+}
+
+# Test 4: Export memory database structure
+def test_export_structure [] {
+    print "\n🧪 4 Testing database structure export..."
+
+    let export_success = exec_command { cbl schema export -o $db1_schema_export} "Export database structure"
+
+    # Return test result with collected output
+    {
+        name: "test_export_structure",
+        success: $export_success.success,
+        stdout: $export_success.stdout,
+        stderr: $export_success.stderr
+    }
+}
+
+# Test 5: Create memory2 database and import structure
+def test_create_and_import_memory2 [] {
+    print "\n🧪 5 Testing memory2 database creation and import..."
+
+    # Create memory2 database
+    # Create memory database (assuming this creates a new database)
+    let register_success = exec_command { cbm-env register cbl $test_db2_name $test_dir } $"Register ($test_db2_name) database"
+    let use_success = exec_command { cbm-env use cbl $test_db2_name  } $"Use ($test_db2_name) database"
+
+    # Import structure into memory2
+    let import_success = exec_command { cbl schema import $db1_schema_export --database $test_db2_name } "Import structure into memory2"
+    # Export memory2 and compare (basic check)
+    let export2_success = exec_command { cbl schema export --database $test_db2_name } "Export memory2 structure"
+    let schema_compared = exec_command { (cbl schema export --database $test_db2_name  | from json | reject database ) == ( open  $db1_schema_export | reject database )} "Verify schemas are identical"
+    let verify_identical_schemas = assert_true $schema_compared.response "Schemas are identicals?"
+
+    # Return test result with collected output
+    {
+        name: "test_create_and_import_memory2",
+        success: ($register_success.success and $use_success.success and $import_success.success and $export2_success.success and $schema_compared.success and $verify_identical_schemas),
+        stdout: ($register_success.stdout ++ $use_success.stdout ++ $import_success.stdout ++ $export2_success.stdout ++ $schema_compared.stdout),
+        stderr: ($register_success.stderr ++ $use_success.stderr ++ $import_success.stderr ++ $export2_success.stderr ++ $schema_compared.stderr)
+    }
+}
+
+# Test 6: Delete collections from memory2
+def test_delete_collections [] {
+    print "\n🧪 6 Testing collection deletion..."
+    cbm-env use cbl $test_db2_name
+    # Delete rag collections from memory2
+    let delete_docs_success = exec_command { cbl collection delete rag documentation } "Delete rag.documentation from memory2"
+    let delete_conv_success = exec_command { cbl collection delete rag conversation  } "Delete rag.conversation from memory2"
+    let delete_verification = exec_command { cbl scope | where name == 'rag' | is-empty  } "Verify rag scope has been deleted in memory2"
+
+    let verif_del_verif = assert_true $delete_verification.response "Collections deleted?"
+
+    # Return test result with collected output
+    {
+        name: "test_delete_collections",
+        success: ($delete_docs_success.success and $delete_conv_success.success and $verif_del_verif),
+        stdout: ($delete_docs_success.stdout ++ $delete_conv_success.stdout ++ $delete_verification.stdout),
+        stderr: ($delete_docs_success.stderr ++ $delete_conv_success.stderr ++ $delete_verification.stderr)
+    }
+}
+
+# Test 7: Import sample data
+def test_import_sample_data [] {
+    print "\n🧪 7 Testing sample data import..."
+
+    # Import sample conversation data in rag.conversation
+    let conversation_data = '[
+        {"id": "conv_1", "type": "conversation", "content": "Hello, how are you?", "timestamp": "2024-01-01T00:00:00Z"},
+        {"id": "conv_2", "type": "conversation", "content": "I am doing well, thank you!", "timestamp": "2024-01-01T00:01:00Z"}
+    ]' | from json
+
+    let import_conv_success = exec_command { $conversation_data | cbl doc import -s rag -c conversation -d $test_db_name } "Import conversation data"
+
+    # Import sample documentation data in rag.documentation
+    let docs_data = '[
+        {"id": "doc_1", "type": "documentation", "title": "Getting Started", "content": "This is a getting started guide"},
+        {"id": "doc_2", "type": "documentation", "title": "API Reference", "content": "Complete API documentation"}
+    ]'| from json
+
+    let import_docs_success = exec_command { $docs_data | cbl doc import -s rag -c documentation -d $test_db_name } "Import documentation data"
+
+    # Return test result with collected output
+    {
+        name: "test_import_sample_data",
+        success: ($import_conv_success.success and $import_docs_success.success),
+        stdout: ($import_conv_success.stdout ++ $import_docs_success.stdout),
+        stderr: ($import_conv_success.stderr ++ $import_docs_success.stderr)
+    }
+}
+
+# Test 8: Test document operations
+def test_document_operations [] {
+    print "\n🧪 8 Testing document operations..."
+
+    # Clean up any leftover docs from a previous run, using explicit parameters
+    # on every call so context drift between tests can't cause false positives.
+    try { cbl doc remove new_doc    -d $test_db_name -s rag -c conversation } catch { null }
+    try { cbl doc remove upsert_doc -d $test_db_name -s rag -c conversation } catch { null }
+
+    let commands = [
+        {command: { cbl doc get    doc_1   -d $test_db_name -s rag -c documentation }, message: "Get document doc_1"},
+        {command: { cbl doc exist  doc_1   -d $test_db_name -s rag -c documentation }, message: "Check if document doc_1 exists"},
+        {command: { cbl doc list           -d $test_db_name -s rag -c documentation | length | $in == 2 }, message: "List documents in rag.documentation"},
+        {command: { cbl doc insert new_doc ('{"id": "new_doc", "type": "test", "content": "This is a test document"}' | from json) -d $test_db_name -s rag -c conversation }, message: "Insert new document"},
+        {command: { try { cbl doc insert new_doc ('{"id": "new_doc", "type": "test", "content": "This is a test document"}' | from json) -d $test_db_name -s rag -c conversation ; false } catch { true } }, message: "Try to insert duplicate document (should fail)"},
+        {command: { cbl doc upsert upsert_doc ('{"id": "upsert_doc", "type": "test", "content": "This is an upsert test"}' | from json)         -d $test_db_name -s rag -c conversation }, message: "Upsert document"},
+        {command: { cbl doc upsert upsert_doc ('{"id": "upsert_doc", "type": "test", "content": "This is an updated upsert test"}' | from json)  -d $test_db_name -s rag -c conversation }, message: "Upsert document again"},
+        {command: { cbl doc remove new_doc    -d $test_db_name -s rag -c conversation }, message: "Remove inserted document"},
+        {command: { cbl doc remove upsert_doc -d $test_db_name -s rag -c conversation }, message: "Remove upserted document"},
+        {command: { cbl doc exist  new_doc    -d $test_db_name -s rag -c conversation }, message: "Check if inserted document no longer exists"},
+        {command: { cbl doc exist  upsert_doc -d $test_db_name -s rag -c conversation }, message: "Check if upserted document no longer exists"},
+    ]
+
+    exec_commands "test_document_operations" $commands
+}
+
+# Test 9: Test query operations and indexing
+def test_query_and_indexing [] {
+    print "\n🧪 9 Testing query operations and indexing..."
+
+    let commands = [
+        {command: { cbl query $"SELECT * FROM rag.conversation WHERE type = \"conversation\" LIMIT 5" -d $test_db_name }, message: "Query conversation"},
+        {command: { cbl index create type_idx -s rag -c conversation '[".type"]' -d $test_db_name }, message: "Create index for conversation"},
+        {command: { cbl query $"SELECT * FROM rag.conversation WHERE type = \"conversation\" LIMIT 5" -d $test_db_name }, message: "Query conversation with index"},
+    ]
+
+    exec_commands "test_query_and_indexing" $commands
+}
+
+# Test 10: Close plugin and verify status
+def test_plugin_closure [] {
+    print "\n🧪 10 Testing plugin closure..."
+
+    let close_success = exec_command { cbm close } "Close plugin"
+    let status_result = exec_command { cbm status } "Check plugin status after close"
+    print $status_result
+    let status_success = assert_true (not $status_result.response) "Plugin status is closed"
+
+    # Return test result with collected output
+    {
+        name: "test_plugin_closure",
+        success: ($close_success.success and $status_success),
+        stdout: ($close_success.stdout ++ $status_result.stdout),
+        stderr: ($close_success.stderr ++ $status_result.stderr)
+    }
+}
+
+# Test 11: Database existence operations
+def test_database_operations [] {
+    print "\n🧪 11 Testing database operations..."
+
+    let commands = [
+        {command: { cbl db exists $test_db2_name $test_dir }, message: $"Check if database ($test_db2_name) exists"},
+        {command: { cbl db delete $test_db2_name $test_dir }, message: $"Delete ($test_db2_name) database"},
+        {command: { cbl db exists $test_db2_name $test_dir }, message: $"Check if database ($test_db2_name) no longer exists"}
+    ]
+
+    exec_commands "test_database_operations" $commands
+}
+
+# Test 12: Document expiration operations
+def test_expiration_operations [] {
+    print "\n🧪 12 Testing document expiration operations..."
+
+    let test_data = '{"id": "exp_test_doc", "type": "expiration_test", "content": "Document for expiration testing"}' | from json
+    let short_exp_doc_data = '{"id": "short_exp_doc", "type": "short_expiration_test", "content": "Document that will expire soon"}' | from json
+    let future_datetime = ((date now | into int) + 100000000000) | into datetime | format date '%Y-%m-%dT%H:%M:%SZ'
+
+    let commands = [
+        {command: { cbl doc upsert exp_test_doc $test_data -d $test_db_name -s rag -c documentation }, message: "Insert test document for expiration operations"},
+        {command: { cbl doc set-expiration exp_test_doc 30d -d $test_db_name -s rag -c documentation }, message: "Set expiration for 30 days"},
+        {command: { cbl doc get-expiration exp_test_doc -d $test_db_name -s rag -c documentation }, message: "Get expiration time"},
+        {command: { cbl doc remove-expiration exp_test_doc -d $test_db_name -s rag -c documentation }, message: "Remove expiration"},
+        {command: { cbl doc get-expiration exp_test_doc -d $test_db_name -s rag -c documentation }, message: "Get expiration time after removal"},
+        {command: { cbl doc set-expiration exp_test_doc $future_datetime -d $test_db_name -s rag -c documentation }, message: $"Set expiration to specific datetime ($future_datetime)"},
+        {command: { cbl doc get-expiration exp_test_doc -d $test_db_name -s rag -c documentation }, message: "Get expiration time after datetime set"},
+        {command: { cbl doc upsert short_exp_doc $short_exp_doc_data -d $test_db_name -s rag -c documentation }, message: "Create document for short expiration test"},
+        {command: { cbl doc set-expiration short_exp_doc 2s -d $test_db_name -s rag -c documentation }, message: "Set expiration for 2 seconds"},
+        {command: { cbl doc exist short_exp_doc -d $test_db_name -s rag -c documentation }, message: "Check if document exists before expiration"},
+        {command: { sleep 5sec }, message: "Wait for expiration"},
+        {command: { cbl doc exist short_exp_doc -d $test_db_name -s rag -c documentation }, message: "Check if document has been deleted after expiration"},
+        {command: { cbl doc remove-expiration exp_test_doc -d $test_db_name -s rag -c documentation }, message: "Remove expiration"},
+        {command: { cbl doc remove exp_test_doc -d $test_db_name -s rag -c documentation }, message: "Remove test document"},
+    ]
+
+    exec_commands "test_expiration_operations" $commands
+}
+
+# Test 13: Blob operations
+def test_blob_operations [] {
+    print "\n🧪 13 Testing blob operations..."
+
+    let test_data = '{"id": "blob_test_doc", "name": "Test Document", "content": "Initial content"}' | from json
+    let test_blob_path = $"($test_dir)/test_image.png"
+
+    let commands = [
+        {command: { cbl doc upsert blob_test_doc $test_data -d $test_db_name -s rag -c documentation }, message: "Insert test document for blob operations"},
+        {command: { echo "fake png content" | save -f $test_blob_path }, message: "Create a test file for the blob"},
+        {command: { cbl blob create blob_test_doc attachment $test_blob_path "image/png" -d $test_db_name -s rag -c documentation }, message: "Create blob from file"},
+        {command: { sleep 5sec }, message: "Wait for blob operations"},
+        {command: { cbl blob info blob_test_doc attachment -d $test_db_name -s rag -c documentation }, message: "Get blob info"},
+        {command: { cbl blob delete blob_test_doc attachment -d $test_db_name -s rag -c documentation }, message: "Delete blob"},
+        {command: { sleep 2sec }, message: "Wait for blob deletion"},
+        {command: { cbl doc exist blob_test_doc -d $test_db_name -s rag -c documentation }, message: "Check if document still exists"},
+        {command: { cbl doc remove blob_test_doc -d $test_db_name -s rag -c documentation }, message: "Remove test document"},
+    ]
+
+    exec_commands "test_blob_operations" $commands
+}
+
+# Test 14: Replication registry (list / stop / data arrival) — no network required
+#
+# Uses database-to-database replication between two local CBL databases so the
+# test runs without Sync Gateway.  Two phases:
+#
+#   Phase A – one-shot push: start without --continuous, wait for the background
+#             thread to self-remove from the registry, then verify the seeded
+#             document arrived in the destination database.
+#
+#   Phase B – continuous push: start with --continuous, assert the registry
+#             shows one entry, stop it explicitly, assert the registry is empty.
+def test_replication_registry [] {
+    print "\n🧪 14 Testing replication registry (list / stop / data arrival)..."
+
+    let src_db  = "reg_src"
+    let dst_db  = "reg_dst"
+    let reg_dir = "./test_data_registry"
+
+    mkdir $reg_dir
+
+    mut all_success = true
+    mut collected_stdout = []
+    mut collected_stderr = []
+
+    # ── setup: source database with one seeded document ───────────────────────
+
+    let r_reg_src = exec_command { cbm-env register cbl $src_db $reg_dir } $"Register ($src_db)"
+    let r_use_src = exec_command { cbm-env use cbl $src_db } $"Use ($src_db)"
+    let r_seed    = exec_command {
+        cbl doc upsert reg_doc_1 ({id: "reg_doc_1", value: 42} | into record) -d $src_db --path $reg_dir -s _default -c _default
+    } "Seed document in source"
+
+    for r in [$r_reg_src, $r_use_src, $r_seed] {
+        $all_success = $all_success and $r.success
+        $collected_stdout = ($collected_stdout ++ $r.stdout)
+        $collected_stderr = ($collected_stderr ++ $r.stderr)
+    }
+
+    let r_reg_dst = exec_command { cbm-env register cbl $dst_db $reg_dir } $"Register ($dst_db)"
+    $all_success = $all_success and $r_reg_dst.success
+    $collected_stdout = ($collected_stdout ++ $r_reg_dst.stdout)
+    $collected_stderr = ($collected_stderr ++ $r_reg_dst.stderr)
+
+    # ── Phase A: one-shot push, verify data arrives in destination ─────────────
+
+    print "  Phase A – one-shot push"
+
+    # Use the active context database as source (avoids opening a second handle
+    # to reg_src while the context connection is already open).
+    let r_start_a = exec_command {
+        cbl replication-db push "_default._default" --name $src_db --db-path $reg_dir --target-name $dst_db --target-path $reg_dir
+    } "Start one-shot db-to-db push replication"
+    $all_success = $all_success and $r_start_a.success
+    $collected_stdout = ($collected_stdout ++ $r_start_a.stdout)
+    $collected_stderr = ($collected_stderr ++ $r_start_a.stderr)
+
+    # Extract the replication ID and wait for the thread to finish (max 15 s)
+    let repl_id_a = if $r_start_a.success {
+        $r_start_a.response
+            | where { |row| ($row | into string) | str contains "Replication ID:" }
+            | first
+            | str replace "Replication ID: " ""
+    } else {
+        ""
+    }
+    if ($repl_id_a | str length) > 0 {
+        wait_for_replication $repl_id_a 15 | ignore
+    }
+
+    # Wait an extra moment for the replicator to commit the document to the
+    # destination database — the registry entry clears slightly before the
+    # final SQLite write completes.
+    sleep 2sec
+    let r_doc_check = exec_command {
+        cbl doc exist reg_doc_1 --database $dst_db --path $reg_dir --scope _default --collection _default
+    } "reg_doc_1 exists in destination after one-shot replication"
+    let v_doc = assert_true $r_doc_check.response "reg_doc_1 replicated to destination"
+    $all_success = $all_success and $r_doc_check.success and $v_doc
+    $collected_stdout = ($collected_stdout ++ $r_doc_check.stdout)
+    $collected_stderr = ($collected_stderr ++ $r_doc_check.stderr)
+
+    # Confirm the registry cleaned itself up
+    let r_list_a = exec_command { cbl replication list } "Registry empty after one-shot completes"
+    let list_empty_a = ($r_list_a.response | into string) | str contains "No active"
+    let v_empty_a = assert_true $list_empty_a "Registry self-clears after one-shot replication"
+    $all_success = $all_success and $v_empty_a
+    $collected_stdout = ($collected_stdout ++ $r_list_a.stdout)
+    $collected_stderr = ($collected_stderr ++ $r_list_a.stderr)
+
+    # ── Phase B: continuous push, stop explicitly ──────────────────────────────
+
+    print "  Phase B – continuous push / explicit stop"
+
+    let r_start_b = exec_command {
+        cbl replication-db push "_default._default" --continuous --name $src_db --db-path $reg_dir --target-name $dst_db --target-path $reg_dir
+    } "Start continuous db-to-db push replication"
+    $all_success = $all_success and $r_start_b.success
+    $collected_stdout = ($collected_stdout ++ $r_start_b.stdout)
+    $collected_stderr = ($collected_stderr ++ $r_start_b.stderr)
+
+    # Extract the replication ID from the response list
+    let repl_id = if $r_start_b.success {
+        $r_start_b.response
+            | where { |row| ($row | into string) | str contains "Replication ID:" }
+            | first
+            | str replace "Replication ID: " ""
+    } else {
+        ""
+    }
+
+    # Registry must show one entry
+    let r_list_b = exec_command { cbl replication list } "List active replications"
+    let list_has_entry = if $r_list_b.success {
+        ($r_list_b.response | describe) =~ "table|record|list" and ($r_list_b.response | length) >= 1
+    } else {
+        false
+    }
+    let v_list = assert_true $list_has_entry "Registry has one entry after continuous start"
+    $all_success = $all_success and $v_list
+    $collected_stdout = ($collected_stdout ++ $r_list_b.stdout)
+    $collected_stderr = ($collected_stderr ++ $r_list_b.stderr)
+
+    # Stop the continuous replication
+    let r_stop = if ($repl_id | str length) > 0 {
+        exec_command { cbl replication stop $repl_id } $"Stop replication ($repl_id)"
+    } else {
+        {success: false, stdout: ["No replication ID captured"], stderr: [], response: null}
+    }
+    $all_success = $all_success and $r_stop.success
+    $collected_stdout = ($collected_stdout ++ $r_stop.stdout)
+    $collected_stderr = ($collected_stderr ++ $r_stop.stderr)
+
+    # Give the background thread a moment to remove the registry entry
+    sleep 2sec
+
+    let r_list_c = exec_command { cbl replication list } "Registry empty after explicit stop"
+    let list_empty_b = ($r_list_c.response | into string) | str contains "No active"
+    let v_empty_b = assert_true $list_empty_b "Registry is empty after stop"
+    $all_success = $all_success and $v_empty_b
+    $collected_stdout = ($collected_stdout ++ $r_list_c.stdout)
+    $collected_stderr = ($collected_stderr ++ $r_list_c.stderr)
+
+    # Cleanup
+    rm -rf $reg_dir
+
+    {
+        name: "test_replication_registry",
+        success: $all_success,
+        stdout: $collected_stdout,
+        stderr: $collected_stderr
+    }
+}
+
+# ── Test 17: P2P listener — background listener, two peers, cross-replication ──
+def test_p2p_listener [] {
+    print "\n🧪 15 Testing P2P listener (listen-bg / listen list / listen stop / cross-replication)..."
+
+    let p2p_dir   = "./test_data_p2p"
+    let hub_db    = "p2p_hub"
+    let peer1_db  = "p2p_peer1"
+    let peer2_db  = "p2p_peer2"
+    let coll      = "_default._default"
+
+    mkdir $p2p_dir
+
+    mut all_success = true
+    mut collected_stdout = []
+    mut collected_stderr = []
+
+    # ── setup: create three databases ─────────────────────────────────────────
+
+    for db in [$hub_db, $peer1_db, $peer2_db] {
+        let r = exec_command {
+            cbm-env register cbl $db $p2p_dir
+        } $"Register ($db)"
+        $all_success = $all_success and $r.success
+        $collected_stdout = ($collected_stdout ++ $r.stdout)
+        $collected_stderr = ($collected_stderr ++ $r.stderr)
+    }
+
+    # Seed a document in the hub so peers have something to pull on first connect.
+    let r_use_hub = exec_command { cbm-env use cbl $hub_db } $"Use ($hub_db)"
+    $all_success = $all_success and $r_use_hub.success
+    $collected_stdout = ($collected_stdout ++ $r_use_hub.stdout)
+
+    let r_seed = exec_command {
+        cbl doc upsert hub_seed_doc ({id: "hub_seed_doc", source: "hub"} | into record) -d $hub_db --path $p2p_dir -s _default -c _default
+    } "Seed hub_seed_doc in hub"
+    $all_success = $all_success and $r_seed.success
+    $collected_stdout = ($collected_stdout ++ $r_seed.stdout)
+
+    # ── Phase A: start background listener on hub ──────────────────────────────
+
+    print "  Phase A – start background listener"
+
+    let r_listen = exec_command {
+        cbl listener start-bg 0 $coll --name $hub_db --db-path $p2p_dir
+    } "Start background P2P listener on hub (port 0 = OS-assigned)"
+    $all_success = $all_success and $r_listen.success
+    $collected_stdout = ($collected_stdout ++ $r_listen.stdout)
+    $collected_stderr = ($collected_stderr ++ $r_listen.stderr)
+
+    # Extract listener ID from the success message: "Listener '<id>' started on port <n>"
+    let listener_id = if $r_listen.success {
+        $r_listen.response | into string | parse "Listener '{id}' started on port {port}" | get id | first
+    } else { "" }
+
+    # Extract the bound port from listen list so we can build the peer URL.
+    sleep 500ms
+    let r_list_a = exec_command { cbl listener list } "List active listeners after start"
+    $all_success = $all_success and $r_list_a.success
+    $collected_stdout = ($collected_stdout ++ $r_list_a.stdout)
+
+    let bound_port = if $r_list_a.success {
+        $r_list_a.response | get port | first | into string
+    } else { "0" }
+
+    let v_port = assert_true ($bound_port != "0") $"Listener bound to a non-zero port ($bound_port)"
+    $all_success = $all_success and $v_port
+
+    # ── Phase B: connect two peers and verify hub doc arrives ─────────────────
+
+    print "  Phase B – connect peers, verify hub doc propagates"
+
+    let peer_url = $"ws://127.0.0.1:($bound_port)/($hub_db)"
+
+    # Use an empty string for the database positional so the URL is not modified.
+    let r_rep1 = exec_command {
+        cbl replication both "" $coll --target-url $peer_url --continuous --name $peer1_db --db-path $p2p_dir
+    } "Start peer1 continuous replication to hub"
+    $all_success = $all_success and $r_rep1.success
+    $collected_stdout = ($collected_stdout ++ $r_rep1.stdout)
+    $collected_stderr = ($collected_stderr ++ $r_rep1.stderr)
+
+    let r_rep2 = exec_command {
+        cbl replication both "" $coll --target-url $peer_url --continuous --name $peer2_db --db-path $p2p_dir
+    } "Start peer2 continuous replication to hub"
+    $all_success = $all_success and $r_rep2.success
+    $collected_stdout = ($collected_stdout ++ $r_rep2.stdout)
+    $collected_stderr = ($collected_stderr ++ $r_rep2.stderr)
+
+    # Wait for hub_seed_doc to arrive on both peers (max 15 s each).
+    sleep 3sec
+
+    let r_peer1_seed = exec_command {
+        cbl doc exist hub_seed_doc --database $peer1_db --path $p2p_dir --scope _default --collection _default
+    } "hub_seed_doc arrived on peer1"
+    let v_peer1_seed = assert_true $r_peer1_seed.response "hub_seed_doc replicated to peer1"
+    $all_success = $all_success and $v_peer1_seed
+    $collected_stdout = ($collected_stdout ++ $r_peer1_seed.stdout)
+
+    let r_peer2_seed = exec_command {
+        cbl doc exist hub_seed_doc --database $peer2_db --path $p2p_dir --scope _default --collection _default
+    } "hub_seed_doc arrived on peer2"
+    let v_peer2_seed = assert_true $r_peer2_seed.response "hub_seed_doc replicated to peer2"
+    $all_success = $all_success and $v_peer2_seed
+    $collected_stdout = ($collected_stdout ++ $r_peer2_seed.stdout)
+
+    # ── Phase C: peer1 writes a doc, verify it reaches hub and peer2 ──────────
+
+    print "  Phase C – peer1 writes doc, verify cross-replication to hub and peer2"
+
+    let r_write = exec_command {
+        cbl doc upsert peer1_doc ({id: "peer1_doc", source: "peer1"} | into record) -d $peer1_db --path $p2p_dir -s _default -c _default
+    } "Write peer1_doc on peer1"
+    $all_success = $all_success and $r_write.success
+    $collected_stdout = ($collected_stdout ++ $r_write.stdout)
+
+    sleep 3sec
+
+    let r_hub_peer1 = exec_command {
+        cbl doc exist peer1_doc --database $hub_db --path $p2p_dir --scope _default --collection _default
+    } "peer1_doc arrived on hub"
+    let v_hub_peer1 = assert_true $r_hub_peer1.response "peer1_doc pushed to hub"
+    $all_success = $all_success and $v_hub_peer1
+    $collected_stdout = ($collected_stdout ++ $r_hub_peer1.stdout)
+
+    let r_peer2_peer1 = exec_command {
+        cbl doc exist peer1_doc --database $peer2_db --path $p2p_dir --scope _default --collection _default
+    } "peer1_doc arrived on peer2 via hub"
+    let v_peer2_peer1 = assert_true $r_peer2_peer1.response "peer1_doc cross-replicated to peer2"
+    $all_success = $all_success and $v_peer2_peer1
+    $collected_stdout = ($collected_stdout ++ $r_peer2_peer1.stdout)
+
+    # ── Phase D: stop listener, verify registry clears ────────────────────────
+
+    print "  Phase D – stop listener, verify registry clears"
+
+    # Stop peer replicators first (guard against "No active replications" string response).
+    let repl_list = (cbl replication list)
+    let repl_ids = if ($repl_list | describe) =~ "table|list" { $repl_list | get id } else { [] }
+    for rid in $repl_ids {
+        exec_command { cbl replication stop $rid } $"Stop replication ($rid)" | ignore
+    }
+    sleep 1sec
+
+    let r_stop = if ($listener_id | str length) > 0 {
+        exec_command { cbl listener stop $listener_id } $"Stop listener ($listener_id)"
+    } else {
+        {success: false, stdout: ["No listener ID captured"], stderr: [], response: null}
+    }
+    $all_success = $all_success and $r_stop.success
+    $collected_stdout = ($collected_stdout ++ $r_stop.stdout)
+
+    sleep 1sec
+
+    let r_list_final = exec_command { cbl listener list } "Listener registry empty after stop"
+    let list_empty = ($r_list_final.response | into string) | str contains "No active"
+    let v_empty = assert_true $list_empty "Listener registry cleared after stop"
+    $all_success = $all_success and $v_empty
+    $collected_stdout = ($collected_stdout ++ $r_list_final.stdout)
+
+    # Cleanup
+    rm -rf $p2p_dir
+
+    {
+        name: "test_p2p_listener",
+        success: $all_success,
+        stdout: $collected_stdout,
+        stderr: $collected_stderr
+    }
+}
+
+# Test 16: Standalone blob save / get / delete (without a document)
+#
+# Exercises the three standalone-blob operations:
+#   cbl blob save-standalone  — save blob to db without a document, returns digest
+#   cbl blob get-standalone   — retrieve blob metadata/content by digest
+#   cbl blob delete-standalone — compact the database and verify the blob is gone
+def test_standalone_blob [] {
+    print "\n🧪 16 Testing standalone blob save / get / delete..."
+
+    let blob_content = "standalone blob test content"
+    # Use an absolute path so the plugin subprocess resolves the file correctly.
+    let tmp_file = ($"($test_dir)/standalone_blob.txt" | path expand)
+
+    mkdir $test_dir
+
+    mut all_success = true
+    mut collected_stdout = []
+    mut collected_stderr = []
+
+    # Write test content to a temp file
+    let r_write = exec_command { $blob_content | save -f $tmp_file } "Write temp blob file"
+    $all_success = $all_success and $r_write.success
+    $collected_stdout = ($collected_stdout ++ $r_write.stdout)
+    $collected_stderr = ($collected_stderr ++ $r_write.stderr)
+
+    # Save standalone (no document)
+    let r_save = exec_command {
+        cbl blob save-standalone $tmp_file -d $test_db_name
+    } "Save standalone blob"
+    $all_success = $all_success and $r_save.success
+    $collected_stdout = ($collected_stdout ++ $r_save.stdout)
+    $collected_stderr = ($collected_stderr ++ $r_save.stderr)
+
+    let digest = if $r_save.success { $r_save.response | into string | str trim } else { "" }
+    let v_digest = assert_true (($digest | str length) > 0) "Save returned a non-empty digest"
+    $all_success = $all_success and $v_digest
+
+    # Get by digest
+    let r_get = exec_command {
+        cbl blob get-standalone $digest -d $test_db_name
+    } "Get standalone blob by digest"
+    $all_success = $all_success and $r_get.success
+    $collected_stdout = ($collected_stdout ++ $r_get.stdout)
+    $collected_stderr = ($collected_stderr ++ $r_get.stderr)
+
+    # Delete standalone (compact + verify removal)
+    let r_delete = exec_command {
+        cbl blob delete-standalone $digest -d $test_db_name
+    } "Delete standalone blob"
+    $all_success = $all_success and $r_delete.success
+    $collected_stdout = ($collected_stdout ++ $r_delete.stdout)
+    $collected_stderr = ($collected_stderr ++ $r_delete.stderr)
+
+    # Verify the blob is gone
+    let r_gone = exec_command {
+        cbl blob get-standalone $digest -d $test_db_name
+    } "Blob should be absent after delete"
+    let blob_gone = not $r_gone.success or ($r_gone.response | is-empty)
+    let v_gone = assert_true $blob_gone "Blob is gone after delete-standalone"
+    $all_success = $all_success and $v_gone
+    $collected_stdout = ($collected_stdout ++ $r_gone.stdout)
+    $collected_stderr = ($collected_stderr ++ $r_gone.stderr)
+
+    {
+        name: "test_standalone_blob",
+        success: $all_success,
+        stdout: $collected_stdout,
+        stderr: $collected_stderr
+    }
+}
+
+# Test 17: Field encryption key smoke test (enterprise)
+#
+# Verifies that --field-encryption-key is accepted by cbl replication-db and that
+# regular (non-encryptable) documents still replicate correctly when the flag is set.
+# The actual AES-256-GCM encrypt/decrypt roundtrip is exercised by the Rust unit test
+# `field_encryption_key_roundtrip` in couchbase-lite-rust/tests/replicator_tests.rs.
+def test_field_encryption_key [] {
+    print "\n🧪 17 Testing field encryption key flag (smoke test)..."
+
+    let enc_dir = "./test_data_enc"
+    let src_db  = "enc_src"
+    let dst_db  = "enc_dst"
+    # 32-byte key expressed as 64 hex characters
+    let hex_key = "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20"
+
+    mkdir $enc_dir
+
+    mut all_success = true
+    mut collected_stdout = []
+    mut collected_stderr = []
+
+    # Setup source and destination databases
+    for db in [$src_db, $dst_db] {
+        let r = exec_command { cbm-env register cbl $db $enc_dir } $"Register ($db)"
+        $all_success = $all_success and $r.success
+        $collected_stdout = ($collected_stdout ++ $r.stdout)
+        $collected_stderr = ($collected_stderr ++ $r.stderr)
+    }
+
+    # Seed a plain document in the source database
+    let r_seed = exec_command {
+        cbl doc upsert enc_plain_doc ({id: "enc_plain_doc", value: "hello"} | into record) -d $src_db --path $enc_dir -s _default -c _default
+    } "Seed plain document in source"
+    $all_success = $all_success and $r_seed.success
+    $collected_stdout = ($collected_stdout ++ $r_seed.stdout)
+    $collected_stderr = ($collected_stderr ++ $r_seed.stderr)
+
+    # One-shot push replication with --field-encryption-key
+    let r_repl = exec_command {
+        cbl replication-db push "_default._default" --name $src_db --db-path $enc_dir --target-name $dst_db --target-path $enc_dir --field-encryption-key $hex_key
+    } "One-shot push with --field-encryption-key"
+    $all_success = $all_success and $r_repl.success
+    $collected_stdout = ($collected_stdout ++ $r_repl.stdout)
+    $collected_stderr = ($collected_stderr ++ $r_repl.stderr)
+
+    # Wait for the one-shot replicator to finish
+    let repl_id = if $r_repl.success {
+        $r_repl.response
+            | where { |row| ($row | into string) | str contains "Replication ID:" }
+            | first
+            | str replace "Replication ID: " ""
+    } else { "" }
+    if ($repl_id | str length) > 0 {
+        wait_for_replication $repl_id 15 | ignore
+    }
+    sleep 2sec
+
+    # Verify the plain document arrived in destination
+    let r_check = exec_command {
+        cbl doc exist enc_plain_doc --database $dst_db --path $enc_dir --scope _default --collection _default
+    } "Plain document arrived in destination"
+    let v_check = assert_true $r_check.response "enc_plain_doc replicated with encryption key set"
+    $all_success = $all_success and $r_check.success and $v_check
+    $collected_stdout = ($collected_stdout ++ $r_check.stdout)
+    $collected_stderr = ($collected_stderr ++ $r_check.stderr)
+
+    rm -rf $enc_dir
+
+    {
+        name: "test_field_encryption_key",
+        success: $all_success,
+        stdout: $collected_stdout,
+        stderr: $collected_stderr
+    }
+}
+
+let tests = [
+    { test_plugin_initialization },
+    { test_create_memory_database },
+    { test_scopes_and_collections },
+    { test_export_structure },
+    { test_create_and_import_memory2 },
+    { test_delete_collections },
+    { test_import_sample_data },
+    { test_document_operations },
+    { test_query_and_indexing },
+    { test_plugin_closure },
+    { test_database_operations },
+    { test_expiration_operations },
+    { test_blob_operations },
+    { test_replication_registry },
+    { test_p2p_listener },
+    { test_standalone_blob },
+    { test_field_encryption_key },
+]
+
+# Main test execution function.
+# Pass --only <test_name> to run a single test, e.g.:
+#   nu cblite_integration_test.nu --only test_p2p_listener
+def main [
+    --only: string = ""  # Run only the named test function
+] {
+    print "🚀 Starting CouchbaseLite Plugin Integration Tests"
+    print "================================================="
+
+    if ($only | str length) > 0 {
+        # Run every test closure; keep only the one whose result name matches.
+        let results = $tests | each { |t| do $t }
+        let matched = $results | where { |r| ($r | get name? | default "") == $only }
+        if ($matched | is-empty) {
+            let names = $results | each { |r| $r | get name? | default "?" } | str join ", "
+            print $"❌ No test named '($only)'. Available: ($names)"
+            exit 1
+        }
+        # Re-run just the matched test through run_tests for proper CTRF output.
+        let target_closure = $tests | enumerate | each { |entry|
+            let r = do $entry.item
+            if ($r | get name? | default "") == $only { $entry.item } else { null }
+        } | where { |x| $x != null } | first
+        [$target_closure] | run_tests --report "ctrf-report.json"
+    } else {
+        $tests | run_tests --report "ctrf-report.json"
+    }
+
+    # Cleanup test files
+    print "\n🧹 Cleaning up test files..."
+    rm -rf $test_dir
+    print "✅ Cleanup completed"
+}
+
+# Nu calls `main` automatically when a script defines it and is run as a file

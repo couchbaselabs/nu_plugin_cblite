@@ -1,0 +1,11 @@
+[[syncs]]
+identifier = "default"
+endpoint = "ws://127.0.0.1:4984"
+username = "testuser"
+password = "testpass"
+
+[[admin_syncs]]
+identifier = "admin"
+endpoint = "http://127.0.0.1:4985"
+username = "Administrator"
+password = "password"

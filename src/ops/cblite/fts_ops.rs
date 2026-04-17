@@ -1,0 +1,281 @@
+//! Full-Text Search (FTS) operations for Couchbase Lite plugin
+
+use crate::context::CblContext;
+use crate::ops::operations::{DatabaseConnection, SuccessFormatter};
+use couchbase_lite::index::FullTextIndexConfiguration;
+use nu_protocol::{LabeledError, PipelineData, Span, Value};
+
+use crate::commands::utils::convert_string_to_value;
+use couchbase_lite::FleeceReference;
+
+pub struct FtsIndexOperation;
+
+impl DatabaseConnection for FtsIndexOperation {}
+
+impl FtsIndexOperation {
+    pub fn new() -> Self {
+        Self {}
+    }
+
+    /// Create a full-text search index on the given expressions.
+    ///
+    /// `expressions` is a comma-delimited list of property paths (N1QL syntax).
+    /// `language` is an optional ISO-639 code that enables stemming/stop-words.
+    pub fn create_index(
+        context: &CblContext,
+        index_name: &str,
+        expressions: &[String],
+        scope: Option<&str>,
+        collection: Option<&str>,
+        language: Option<&str>,
+        ignore_accents: bool,
+        span: Span,
+    ) -> Result<String, LabeledError> {
+        let database = context
+            .get_active_database()
+            .ok_or_else(|| {
+                LabeledError::new("No active database")
+                    .with_label("Use 'cbl use <database>' to select a database", span)
+            })?;
+
+        let scope_name = scope.unwrap_or("_default");
+        let collection_name = collection.unwrap_or("_default");
+
+        let scope_obj = database
+            .scope(scope_name.to_string())
+            .map_err(|e| {
+                LabeledError::new("Failed to get scope")
+                    .with_label(format!("Scope error: {}", e), span)
+            })?
+            .ok_or_else(|| {
+                LabeledError::new(format!("Scope '{}' not found", scope_name))
+                    .with_label("Scope does not exist", span)
+            })?;
+
+        let collection_obj = scope_obj
+            .collection(collection_name.to_string())
+            .map_err(|e| {
+                LabeledError::new("Failed to get collection")
+                    .with_label(format!("Collection error: {}", e), span)
+            })?
+            .ok_or_else(|| {
+                LabeledError::new(format!("Collection '{}' not found", collection_name))
+                    .with_label("Collection does not exist", span)
+            })?;
+
+        // Join expressions with comma for N1QL syntax
+        let expr_str = expressions.join(", ");
+
+        let config = FullTextIndexConfiguration::new(
+            couchbase_lite::QueryLanguage::N1QL,
+            &expr_str,
+            ignore_accents,
+            language,
+            None,
+        )
+        .map_err(|e| {
+            LabeledError::new("Failed to build FTS index configuration")
+                .with_label(format!("Configuration error: {}", e), span)
+        })?;
+
+        collection_obj
+            .create_full_text_index(index_name, &config)
+            .map_err(|e| {
+                LabeledError::new("Failed to create FTS index")
+                    .with_label(format!("Index creation error: {}", e), span)
+            })?;
+
+        Ok(format!(
+            "FTS index '{}' created on '{}.{}'",
+            index_name, scope_name, collection_name
+        ))
+    }
+
+    /// List all indexes in the current collection (includes FTS and value indexes).
+    pub fn list_indexes(
+        &self,
+        context: &CblContext,
+        scope: Option<&str>,
+        collection: Option<&str>,
+        span: Span,
+    ) -> Result<Value, LabeledError> {
+        let database = context
+            .get_active_database()
+            .ok_or_else(|| {
+                LabeledError::new("No active database")
+                    .with_label("Use 'cbl use <database>' to select a database", span)
+            })?;
+
+        let scope_name = scope.unwrap_or("_default");
+        let collection_name = collection.unwrap_or("_default");
+
+        let scope_obj = database
+            .scope(scope_name.to_string())
+            .map_err(|e| {
+                LabeledError::new("Failed to get scope")
+                    .with_label(format!("Scope error: {}", e), span)
+            })?
+            .ok_or_else(|| {
+                LabeledError::new(format!("Scope '{}' not found", scope_name))
+                    .with_label("Scope does not exist", span)
+            })?;
+
+        let collection_obj = scope_obj
+            .collection(collection_name.to_string())
+            .map_err(|e| {
+                LabeledError::new("Failed to get collection")
+                    .with_label(format!("Collection error: {}", e), span)
+            })?
+            .ok_or_else(|| {
+                LabeledError::new(format!("Collection '{}' not found", collection_name))
+                    .with_label("Collection does not exist", span)
+            })?;
+
+        let index_names = collection_obj
+            .get_index_names()
+            .map_err(|e| {
+                LabeledError::new("Failed to list indexes")
+                    .with_label(format!("Index listing error: {}", e), span)
+            })?;
+
+        let mut records = Vec::new();
+        for name_value in index_names {
+            let name = name_value.as_string().map(|s| s.to_string()).unwrap_or_default();
+            let record = nu_protocol::Record::from_iter(vec![(
+                "name".to_string(),
+                Value::string(name, span),
+            )]);
+            records.push(Value::record(record, span));
+        }
+
+        Ok(Value::list(records, span))
+    }
+
+    /// Delete an index by name.
+    pub fn delete_index(
+        &self,
+        context: &CblContext,
+        index_name: &str,
+        scope: Option<&str>,
+        collection: Option<&str>,
+        span: Span,
+    ) -> Result<String, LabeledError> {
+        let database = context
+            .get_active_database()
+            .ok_or_else(|| {
+                LabeledError::new("No active database")
+                    .with_label("Use 'cbl use <database>' to select a database", span)
+            })?;
+
+        let scope_name = scope.unwrap_or("_default");
+        let collection_name = collection.unwrap_or("_default");
+
+        let scope_obj = database
+            .scope(scope_name.to_string())
+            .map_err(|e| {
+                LabeledError::new("Failed to get scope")
+                    .with_label(format!("Scope error: {}", e), span)
+            })?
+            .ok_or_else(|| {
+                LabeledError::new(format!("Scope '{}' not found", scope_name))
+                    .with_label("Scope does not exist", span)
+            })?;
+
+        let collection_obj = scope_obj
+            .collection(collection_name.to_string())
+            .map_err(|e| {
+                LabeledError::new("Failed to get collection")
+                    .with_label(format!("Collection error: {}", e), span)
+            })?
+            .ok_or_else(|| {
+                LabeledError::new(format!("Collection '{}' not found", collection_name))
+                    .with_label("Collection does not exist", span)
+            })?;
+
+        collection_obj
+            .delete_index(index_name)
+            .map_err(|e| {
+                LabeledError::new(format!("Failed to delete index '{}'", index_name))
+                    .with_label(format!("Index deletion error: {}", e), span)
+            })?;
+
+        Ok(format!("Index '{}' deleted successfully", index_name))
+    }
+}
+
+/// FTS search operation handler
+pub struct FtsSearchOperation;
+
+impl FtsSearchOperation {
+    pub fn new() -> Self {
+        Self {}
+    }
+
+    /// Execute a full-text search using a MATCH() N1QL query.
+    ///
+    /// The `index_name` must refer to an existing FTS index. The `query` string
+    /// is passed directly to the MATCH() function.
+    pub fn search(
+        &self,
+        context: &CblContext,
+        index_name: &str,
+        query: &str,
+        scope: Option<&str>,
+        collection: Option<&str>,
+        limit: usize,
+        offset: usize,
+        _highlight: bool,
+        _ranking: Option<&str>,
+        span: Span,
+    ) -> Result<PipelineData, LabeledError> {
+        let database = context
+            .get_active_database()
+            .ok_or_else(|| {
+                LabeledError::new("No active database")
+                    .with_label("Use 'cbl use <database>' to select a database", span)
+            })?;
+
+        let scope_name = scope.unwrap_or("_default");
+        let collection_name = collection.unwrap_or("_default");
+
+        // Escape single quotes in the query string
+        let safe_query = query.replace('\'', "''");
+
+        let n1ql = format!(
+            "SELECT *, RANK() AS _rank \
+             FROM `{}`.`{}` \
+             WHERE MATCH(`{}`, '{}') \
+             ORDER BY RANK() \
+             LIMIT {} OFFSET {}",
+            scope_name, collection_name, index_name, safe_query, limit, offset
+        );
+
+        let query_obj =
+            couchbase_lite::Query::new(&database, couchbase_lite::QueryLanguage::N1QL, &n1ql)
+                .map_err(|e| {
+                    LabeledError::new("Failed to create FTS query")
+                        .with_label(format!("Query error: {}", e), span)
+                })?;
+
+        let result_set = query_obj.execute().map_err(|e| {
+            LabeledError::new("FTS query execution failed")
+                .with_label(format!("Database error: {}", e), span)
+        })?;
+
+        let mut results = Vec::new();
+        for result in result_set {
+            let fleece_ref = result.as_dict();
+            let json_str = fleece_ref.to_json();
+            match convert_string_to_value(&json_str, span) {
+                Ok(v) => results.push(v),
+                Err(_) => results.push(Value::string(json_str, span)),
+            }
+        }
+
+        if results.is_empty() {
+            Ok(PipelineData::Value(Value::list(vec![], span), None))
+        } else {
+            Ok(PipelineData::Value(Value::list(results, span), None))
+        }
+    }
+}

@@ -1,0 +1,147 @@
+{
+  "reportFormat": "CTRF",
+  "specVersion": "0.0.0",
+  "reportId": "37af950c-29ed-42ae-987f-63d7069a39ef",
+  "timestamp": "1774978319422176455",
+  "generatedBy": "nu_plugin_cblite integration tests",
+  "results": {
+    "tool": {
+      "name": "Nushell Integration Tests"
+    },
+    "summary": {
+      "tests": 5,
+      "passed": 3,
+      "failed": 2,
+      "pending": 0,
+      "skipped": 0,
+      "other": 0,
+      "start": 1774978317288602995,
+      "stop": 1774978319421475362
+    },
+    "tests": [
+      {
+        "name": "test_realtime_stream_document_events",
+        "status": "passed",
+        "duration": 39693057,
+        "start": 1774978317288809198,
+        "stop": 1774978317328502255,
+        "suite": "acceptance",
+        "type": "integration",
+        "filepath": "tests/cblite_integration_test.nu",
+        "tags": [
+          "cblite",
+          "integration",
+          "database"
+        ],
+        "stdout": [
+          "Register database: Database 'memory' completed successfully",
+          "Use database: Now using database 'memory'"
+        ],
+        "stderr": [
+          "cbl replication watch not yet implemented — skipping"
+        ]
+      },
+      {
+        "name": "test_realtime_stream_status_events",
+        "status": "passed",
+        "duration": 392361,
+        "start": 1774978317328684182,
+        "stop": 1774978317329076543,
+        "suite": "acceptance",
+        "type": "integration",
+        "filepath": "tests/cblite_integration_test.nu",
+        "tags": [
+          "cblite",
+          "integration",
+          "database"
+        ],
+        "stderr": [
+          "cbl replication watch status events not yet implemented — skipping"
+        ]
+      },
+      {
+        "name": "test_async_replication_no_poll_delay",
+        "status": "failed",
+        "duration": 2021587496,
+        "start": 1774978317329190654,
+        "stop": 1774978319350778150,
+        "suite": "acceptance",
+        "type": "integration",
+        "filepath": "tests/cblite_integration_test.nu",
+        "tags": [
+          "cblite",
+          "integration",
+          "database"
+        ],
+        "stdout": [
+          "Register database: Database 'memory' completed successfully",
+          "Use database: Now using database 'memory'",
+          "Insert timing test document: Document 'async_timing_doc' saved successfully"
+        ],
+        "stderr": [
+          "Create SG database async_test failed: No sync found, you should either pass a sync name, an endpoint/username/password triplet or have an active sync in context.",
+          "One-shot push replication failed: Sync target 'admin' not found in context"
+        ]
+      },
+      {
+        "name": "test_vector_index_create_and_query",
+        "status": "failed",
+        "duration": 43269002,
+        "start": 1774978319350959251,
+        "stop": 1774978319394228253,
+        "suite": "acceptance",
+        "type": "integration",
+        "filepath": "tests/cblite_integration_test.nu",
+        "tags": [
+          "cblite",
+          "integration",
+          "database"
+        ],
+        "stdout": [
+          "Register database: Database 'memory' completed successfully",
+          "Use database: Now using database 'memory'",
+          "Create rag.embeddings collection: Collection ''embeddings' in scope 'rag'' completed successfully",
+          "Insert vec_doc_1: Document 'vec_doc_1' saved successfully",
+          "Insert vec_doc_2: Document 'vec_doc_2' saved successfully",
+          "Insert vec_doc_3: Document 'vec_doc_3' saved successfully"
+        ],
+        "stderr": [
+          "Create vector index embedding_idx failed: Failed to load vector search extension",
+          "Vector similarity query failed: Query creation failed"
+        ]
+      },
+      {
+        "name": "test_predictive_query",
+        "status": "passed",
+        "duration": 26875235,
+        "start": 1774978319394377463,
+        "stop": 1774978319421252698,
+        "suite": "acceptance",
+        "type": "integration",
+        "filepath": "tests/cblite_integration_test.nu",
+        "tags": [
+          "cblite",
+          "integration",
+          "database"
+        ],
+        "stdout": [
+          "Register database: Database 'memory' completed successfully",
+          "Use database: Now using database 'memory'",
+          "Register sentiment predictive model: Registered predictive model 'sentiment'",
+          "Insert prediction test document: Document 'pred_doc_1' saved successfully",
+          "PREDICTION() query: [{score: 1}, {score: 1}]",
+          "Unregister sentiment predictive model: Unregistered predictive model 'sentiment'"
+        ]
+      }
+    ],
+    "environment": {
+      "appName": "nu_plugin_cblite",
+      "buildName": "integration-tests",
+      "buildNumber": 1
+    }
+  },
+  "extra": {
+    "testFramework": "Nushell",
+    "testType": "integration"
+  }
+}

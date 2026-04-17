@@ -1,0 +1,633 @@
+//! Vector search operations for CouchbaseLite plugin.
+//!
+//! Wraps the real enterprise vector index API:
+//!   - `Collection::create_vector_index` (VectorIndexConfiguration)
+//!   - `QueryIndex::begin_update` + `IndexUpdater` for lazy index population
+//!   - `APPROX_VECTOR_DISTANCE` N1QL for similarity search
+
+use couchbase_lite::{DistanceMetric, FleeceReference, IndexUpdater, VectorEncoding, VectorIndexConfiguration};
+use nu_protocol::{LabeledError, PipelineData, Span, Value};
+
+use crate::context::CblContext;
+use crate::ops::operations::SuccessFormatter;
+
+pub struct VectorOperations;
+
+impl VectorOperations {
+    // ── create_vector_index ───────────────────────────────────────────────────
+
+    pub fn create_vector_index(
+        context: &CblContext,
+        index_name: String,
+        field: String,
+        dimensions: i64,
+        centroids: Option<i64>,
+        metric: Option<String>,
+        db_name: Option<String>,
+        db_path: Option<String>,
+        scope: Option<String>,
+        collection: Option<String>,
+        span: Span,
+    ) -> Result<PipelineData, LabeledError> {
+        validate_index_name(&index_name)?;
+        validate_dimensions(dimensions)?;
+
+        let (database, scope_name, collection_name) =
+            get_database_scope_collection_with_params(context, db_name, db_path, scope, collection, span)?;
+
+        let scope = database
+            .scope(scope_name)
+            .map_err(|e| LabeledError::new("Failed to get scope")
+                .with_label(format!("Scope error: {e}"), span))?
+            .ok_or_else(|| LabeledError::new("Scope not found")
+                .with_label("Scope does not exist", span))?;
+
+        let collection = scope
+            .collection(collection_name)
+            .map_err(|e| LabeledError::new("Failed to get collection")
+                .with_label(format!("Collection error: {e}"), span))?
+            .ok_or_else(|| LabeledError::new("Collection not found")
+                .with_label("Collection does not exist", span))?;
+
+        let centroids_val = centroids
+            .unwrap_or_else(|| ((dimensions as f64).sqrt().ceil() as i64).max(2))
+            .max(2) as u32;
+
+        let distance_metric = parse_metric(metric.as_deref(), span)?;
+
+        let config = VectorIndexConfiguration {
+            lazy: false,
+            metric: distance_metric,
+            encoding: VectorEncoding::None,
+            // Allow training with as few vectors as the centroid count so small
+            // test collections can be queried immediately.
+            min_training_size: centroids_val,
+            ..VectorIndexConfiguration::new(&field, dimensions as u32, centroids_val)
+        };
+
+        collection
+            .create_vector_index(&index_name, &config)
+            .map_err(|e| LabeledError::new("Failed to create vector index")
+                .with_label(format!("{e}"), span))?;
+
+        Ok(SuccessFormatter::with_name("Vector index", &index_name, span))
+    }
+
+    // ── pending_entries ───────────────────────────────────────────────────────
+
+    /// Returns the pending entries for a lazy vector index as a list of records.
+    ///
+    /// Each record has:
+    ///   - `index`  : int    — position in the updater (pass back to `update_index`)
+    ///   - `value`  : any    — the document field expression result (the raw value
+    ///                         CBL needs a vector for, e.g. a text string or existing
+    ///                         partial embedding)
+    ///
+    /// The updater is opened and immediately closed (without calling `finish`),
+    /// so the entries remain pending. The next `begin_update` call on the same
+    /// index will return the same entries in the same order.
+    ///
+    /// Typical workflow:
+    ///   cbl vector index pending embed_idx
+    ///   | each { |row| {index: $row.index, vector: (my-embed $row.value)} }
+    ///   | cbl vector index update embed_idx
+    pub fn pending_entries(
+        context: &CblContext,
+        index_name: String,
+        db_name: Option<String>,
+        db_path: Option<String>,
+        scope: Option<String>,
+        collection: Option<String>,
+        span: Span,
+    ) -> Result<PipelineData, LabeledError> {
+        let (database, scope_name, collection_name) =
+            get_database_scope_collection_with_params(context, db_name, db_path, scope, collection, span)?;
+
+        let scope = database
+            .scope(scope_name)
+            .map_err(|e| LabeledError::new("Failed to get scope")
+                .with_label(format!("Scope error: {e}"), span))?
+            .ok_or_else(|| LabeledError::new("Scope not found")
+                .with_label("Scope does not exist", span))?;
+
+        let collection = scope
+            .collection(collection_name)
+            .map_err(|e| LabeledError::new("Failed to get collection")
+                .with_label(format!("Collection error: {e}"), span))?
+            .ok_or_else(|| LabeledError::new("Collection not found")
+                .with_label("Collection does not exist", span))?;
+
+        let index = collection
+            .get_index(&index_name)
+            .map_err(|e| LabeledError::new("Failed to get index")
+                .with_label(format!("{e}"), span))?;
+
+        let updater = match index
+            .begin_update(usize::MAX)
+            .map_err(|e| LabeledError::new("Failed to begin index update")
+                .with_label(format!("{e}"), span))?
+        {
+            Some(u) => u,
+            None => {
+                return Ok(PipelineData::Value(Value::list(vec![], span), None));
+            }
+        };
+
+        // Materialise all pending entries into Nu records.
+        // We use `value(i)` rather than the Iterator so we can capture the index.
+        let count = updater.pending_count();
+        let mut rows = Vec::with_capacity(count);
+
+        for i in 0..count {
+            let fleece_val = updater.value(i);
+            // Convert via JSON — the same path used everywhere else in the plugin.
+            let json_str = fleece_val.to_json();
+            let nu_val = crate::commands::utils::convert_string_to_value(&json_str, span)
+                .unwrap_or_else(|_| Value::string(json_str, span));
+
+            let record = Value::record(
+                nu_protocol::Record::from_iter(vec![
+                    ("index".to_string(), Value::int(i as i64, span)),
+                    ("value".to_string(), nu_val),
+                ]),
+                span,
+            );
+            rows.push(record);
+        }
+
+        // Drop the updater without calling finish — entries remain pending.
+        drop(updater);
+
+        Ok(PipelineData::Value(Value::list(rows, span), None))
+    }
+
+    // ── update_index ──────────────────────────────────────────────────────────
+
+    /// Feeds vectors into a lazy index from a pipeline of `{id, vector}` records.
+    ///
+    /// The pipeline must contain exactly as many records as the index has pending
+    /// entries. Each record must have a `vector` field (list of floats). The `id`
+    /// field is optional and used only for error messages.
+    pub fn update_index(
+        context: &CblContext,
+        index_name: String,
+        input: PipelineData,
+        db_name: Option<String>,
+        db_path: Option<String>,
+        scope: Option<String>,
+        collection: Option<String>,
+        span: Span,
+    ) -> Result<PipelineData, LabeledError> {
+        let (database, scope_name, collection_name) =
+            get_database_scope_collection_with_params(context, db_name, db_path, scope, collection, span)?;
+
+        let scope = database
+            .scope(scope_name)
+            .map_err(|e| LabeledError::new("Failed to get scope")
+                .with_label(format!("Scope error: {e}"), span))?
+            .ok_or_else(|| LabeledError::new("Scope not found")
+                .with_label("Scope does not exist", span))?;
+
+        let collection = scope
+            .collection(collection_name)
+            .map_err(|e| LabeledError::new("Failed to get collection")
+                .with_label(format!("Collection error: {e}"), span))?
+            .ok_or_else(|| LabeledError::new("Collection not found")
+                .with_label("Collection does not exist", span))?;
+
+        let index = collection
+            .get_index(&index_name)
+            .map_err(|e| LabeledError::new("Failed to get index")
+                .with_label(format!("{e}"), span))?;
+
+        let updater = match index
+            .begin_update(usize::MAX)
+            .map_err(|e| LabeledError::new("Failed to begin index update")
+                .with_label(format!("{e}"), span))?
+        {
+            Some(u) => u,
+            None => {
+                return Ok(SuccessFormatter::simple(
+                    "Vector index is already up-to-date",
+                    span,
+                ));
+            }
+        };
+
+        let pending = updater.pending_count();
+        let records: Vec<Value> = input.into_iter().collect();
+
+        // If records carry an `index` field (produced by `cbl vector index pending`),
+        // use that as the updater position. Otherwise fall back to positional order
+        // and require an exact count match.
+        let has_index_field = records
+            .first()
+            .and_then(|r| r.as_record().ok())
+            .map(|r| r.get("index").is_some())
+            .unwrap_or(false);
+
+        let mut updated = 0usize;
+
+        if has_index_field {
+            // Sparse update: each record carries its own updater index.
+            // Pre-collect (idx, vector) pairs and the set of covered indices.
+            let mut pairs: Vec<(usize, Vec<f32>)> = Vec::with_capacity(records.len());
+            let mut covered = std::collections::HashSet::new();
+
+            for record in &records {
+                let rec = record.as_record().map_err(|_| {
+                    LabeledError::new("Expected a record with 'index' and 'vector' fields")
+                })?;
+                let idx = rec
+                    .get("index")
+                    .ok_or_else(|| LabeledError::new("Missing 'index' field in record"))?
+                    .as_int()
+                    .map_err(|_| LabeledError::new("'index' field must be an integer"))? as usize;
+
+                if idx >= pending {
+                    return Err(LabeledError::new(format!(
+                        "Record index {idx} is out of range (index has {pending} pending entries)"
+                    )));
+                }
+
+                let vector = extract_vector(record, idx, span)?;
+                let floats: Vec<f32> = vector.iter().map(|v| *v as f32).collect();
+                covered.insert(idx);
+                pairs.push((idx, floats));
+            }
+
+            // Apply vectors.
+            for (idx, floats) in &pairs {
+                updater
+                    .set_vector(*idx, floats)
+                    .map_err(|e| LabeledError::new("Failed to set vector")
+                        .with_label(format!("Entry {idx}: {e}"), span))?;
+                updated += 1;
+            }
+
+            // Skip entries not covered by the pipeline.
+            // Use UFCS to call the inherent `skip` method, not Iterator::skip.
+            for i in 0..pending {
+                if !covered.contains(&i) {
+                    IndexUpdater::skip(&updater, i);
+                }
+            }
+        } else {
+            // Positional update: pipeline must cover all pending entries exactly.
+            if records.len() != pending {
+                return Err(LabeledError::new("Vector count mismatch").with_label(
+                    format!(
+                        "Index has {pending} pending entries but pipeline provided {}. \
+                         Use 'cbl vector index pending' to inspect pending entries first.",
+                        records.len()
+                    ),
+                    span,
+                ));
+            }
+
+            for (i, record) in records.iter().enumerate() {
+                let vector = extract_vector(record, i, span)?;
+                let floats: Vec<f32> = vector.iter().map(|v| *v as f32).collect();
+                updater
+                    .set_vector(i, &floats)
+                    .map_err(|e| LabeledError::new("Failed to set vector")
+                        .with_label(format!("Entry {i}: {e}"), span))?;
+            }
+            updated = pending;
+        }
+
+        updater
+            .finish()
+            .map_err(|e| LabeledError::new("Failed to finish index update")
+                .with_label(format!("{e}"), span))?;
+
+        Ok(SuccessFormatter::simple(
+            &format!("Updated {updated} vectors in index '{index_name}'"),
+            span,
+        ))
+    }
+
+    // ── search_vectors ────────────────────────────────────────────────────────
+
+    pub fn search_vectors(
+        context: &CblContext,
+        vector_data: Vec<f64>,
+        field: String,
+        limit: i64,
+        index_name: Option<String>,
+        metric: Option<String>,
+        db_name: Option<String>,
+        db_path: Option<String>,
+        scope: Option<String>,
+        collection: Option<String>,
+        span: Span,
+    ) -> Result<PipelineData, LabeledError> {
+        if vector_data.is_empty() {
+            return Err(LabeledError::new("Vector cannot be empty"));
+        }
+        validate_limit(limit)?;
+
+        let vector_json = serde_json::to_string(&vector_data)
+            .map_err(|e| LabeledError::new(format!("Failed to serialize vector: {e}")))?;
+
+        let avd = match (metric.as_deref(), index_name.as_deref()) {
+            (Some(m), Some(idx)) => format!(
+                "APPROX_VECTOR_DISTANCE({field}, {vector_json}, \"{m}\", \"{idx}\")"
+            ),
+            (Some(m), None) => {
+                format!("APPROX_VECTOR_DISTANCE({field}, {vector_json}, \"{m}\")")
+            }
+            (None, _) => format!("APPROX_VECTOR_DISTANCE({field}, {vector_json})"),
+        };
+
+        let query = format!(
+            "SELECT META().id, {avd} AS distance FROM _ ORDER BY {avd} LIMIT {limit}"
+        );
+
+        crate::ops::query_ops::QueryOperations::execute_query_with_params(
+            context, query, Some(limit), false, db_name, db_path, None, scope, collection, span,
+        )
+    }
+
+    // ── list_vector_indexes ───────────────────────────────────────────────────
+
+    pub fn list_vector_indexes(
+        context: &CblContext,
+        db_name: Option<String>,
+        db_path: Option<String>,
+        scope: Option<String>,
+        collection: Option<String>,
+        span: Span,
+    ) -> Result<PipelineData, LabeledError> {
+        let (database, scope_name, collection_name) =
+            get_database_scope_collection_with_params(context, db_name, db_path, scope, collection, span)?;
+
+        let scope = database
+            .scope(scope_name)
+            .map_err(|e| LabeledError::new("Failed to get scope")
+                .with_label(format!("Scope error: {e}"), span))?
+            .ok_or_else(|| LabeledError::new("Scope not found")
+                .with_label("Scope does not exist", span))?;
+
+        let collection = scope
+            .collection(collection_name)
+            .map_err(|e| LabeledError::new("Failed to get collection")
+                .with_label(format!("Collection error: {e}"), span))?
+            .ok_or_else(|| LabeledError::new("Collection not found")
+                .with_label("Collection does not exist", span))?;
+
+        let index_names = collection
+            .get_index_names()
+            .map_err(|e| LabeledError::new("Failed to list indexes")
+                .with_label(format!("{e}"), span))?;
+
+        let rows: Vec<Value> = index_names
+            .iter()
+            .filter_map(|v| v.as_string().map(|s| s.to_string()))
+            .map(|name| {
+                Value::record(
+                    nu_protocol::Record::from_iter(vec![(
+                        "name".to_string(),
+                        Value::string(name, span),
+                    )]),
+                    span,
+                )
+            })
+            .collect();
+
+        if rows.is_empty() {
+            Ok(SuccessFormatter::simple("No indexes found", span))
+        } else {
+            Ok(PipelineData::Value(Value::list(rows, span), None))
+        }
+    }
+
+    // ── delete_vector_index ───────────────────────────────────────────────────
+
+    pub fn delete_vector_index(
+        context: &CblContext,
+        index_name: String,
+        db_name: Option<String>,
+        db_path: Option<String>,
+        scope: Option<String>,
+        collection: Option<String>,
+        span: Span,
+    ) -> Result<PipelineData, LabeledError> {
+        validate_index_name(&index_name)?;
+
+        let (database, scope_name, collection_name) =
+            get_database_scope_collection_with_params(context, db_name, db_path, scope, collection, span)?;
+
+        let scope = database
+            .scope(scope_name)
+            .map_err(|e| LabeledError::new("Failed to get scope")
+                .with_label(format!("Scope error: {e}"), span))?
+            .ok_or_else(|| LabeledError::new("Scope not found")
+                .with_label("Scope does not exist", span))?;
+
+        let collection = scope
+            .collection(collection_name)
+            .map_err(|e| LabeledError::new("Failed to get collection")
+                .with_label(format!("Collection error: {e}"), span))?
+            .ok_or_else(|| LabeledError::new("Collection not found")
+                .with_label("Collection does not exist", span))?;
+
+        collection
+            .delete_index(&index_name)
+            .map_err(|e| LabeledError::new("Failed to delete vector index")
+                .with_label(format!("{e}"), span))?;
+
+        Ok(SuccessFormatter::with_name("Vector index", &index_name, span))
+    }
+}
+
+// ── helpers ───────────────────────────────────────────────────────────────────
+
+/// Resolve database, scope, and collection from explicit overrides or active context.
+fn get_database_scope_collection_with_params(
+    context: &CblContext,
+    db_name: Option<String>,
+    db_path: Option<String>,
+    scope: Option<String>,
+    collection: Option<String>,
+    span: Span,
+) -> Result<(couchbase_lite::Database, String, String), LabeledError> {
+    use crate::ops::operations::DatabaseConnection;
+    struct V;
+    impl DatabaseConnection for V {}
+
+    // Resolve database: explicit params → registered name lookup → active context.
+    let database = DatabaseConnection::open_database(&V, context, db_name.clone(), db_path, None, span)?;
+
+    // Resolve scope/collection: explicit flags → active context for the named db → "_default".
+    let (ctx_scope, ctx_collection) = if let Some(ref name) = db_name {
+        if let Some(db_info) = context.registered_databases.get(name) {
+            let s = db_info.active_scope.lock().unwrap().clone().unwrap_or_else(|| "_default".to_string());
+            let c = db_info.active_collection.lock().unwrap().clone().unwrap_or_else(|| "_default".to_string());
+            (s, c)
+        } else {
+            ("_default".to_string(), "_default".to_string())
+        }
+    } else {
+        // Fall back to the active database's scope/collection.
+        let (s, c) = if let Some(active_name) = context.get_active() {
+            if let Some(db_info) = context.registered_databases.get(&active_name) {
+                let s = db_info.active_scope.lock().unwrap().clone().unwrap_or_else(|| "_default".to_string());
+                let c = db_info.active_collection.lock().unwrap().clone().unwrap_or_else(|| "_default".to_string());
+                (s, c)
+            } else {
+                ("_default".to_string(), "_default".to_string())
+            }
+        } else {
+            ("_default".to_string(), "_default".to_string())
+        };
+        (s, c)
+    };
+
+    let scope_name = scope.unwrap_or(ctx_scope);
+    let collection_name = collection.unwrap_or(ctx_collection);
+
+    Ok((database, scope_name, collection_name))
+}
+
+fn get_database_scope_collection(
+    context: &CblContext,
+    span: Span,
+) -> Result<(couchbase_lite::Database, String, String), LabeledError> {
+    let database = context
+        .get_active_database()
+        .ok_or_else(|| LabeledError::new("No active database")
+            .with_label("Use 'cbl-cbm use <name>' to select a database", span))?;
+
+    let (scope_name, collection_name) = {
+        if let Some(active_db_name) = &context.get_active() {
+            if let Some(db_info) = context.get_registered_databases().get(active_db_name) {
+                let scope = db_info.active_scope.lock().unwrap().clone();
+                let collection = db_info.active_collection.lock().unwrap().clone();
+                (scope, collection)
+            } else {
+                (None, None)
+            }
+        } else {
+            (None, None)
+        }
+    };
+
+    Ok((
+        database,
+        scope_name.unwrap_or_else(|| "_default".to_string()),
+        collection_name.unwrap_or_else(|| "_default".to_string()),
+    ))
+}
+
+fn parse_metric(metric: Option<&str>, span: Span) -> Result<DistanceMetric, LabeledError> {
+    match metric.unwrap_or("euclidean") {
+        "euclidean" => Ok(DistanceMetric::Euclidean),
+        "euclidean_squared" | "euclidean-squared" => Ok(DistanceMetric::EuclideanSquared),
+        "cosine" => Ok(DistanceMetric::Cosine),
+        "dot" | "dot_product" => Ok(DistanceMetric::Dot),
+        other => Err(
+            LabeledError::new(format!("Unknown distance metric: '{other}'"))
+                .with_label("Valid values: euclidean, euclidean_squared, cosine, dot", span),
+        ),
+    }
+}
+
+fn extract_vector(record: &Value, index: usize, span: Span) -> Result<Vec<f64>, LabeledError> {
+    let rec = record
+        .as_record()
+        .map_err(|_| LabeledError::new(format!("Entry {index}: expected a record"))
+            .with_label("Each pipeline item must be a record with a 'vector' field", span))?;
+
+    let vec_val = rec
+        .get("vector")
+        .ok_or_else(|| LabeledError::new(format!("Entry {index}: missing 'vector' field"))
+            .with_label("Record must have a 'vector' field containing a list of floats", span))?;
+
+    let list = vec_val
+        .as_list()
+        .map_err(|_| LabeledError::new(format!("Entry {index}: 'vector' must be a list"))
+            .with_label("Expected a list of floats", span))?;
+
+    list.iter()
+        .enumerate()
+        .map(|(j, v)| {
+            v.as_float()
+                .or_else(|_| v.as_int().map(|i| i as f64))
+                .map_err(|_| {
+                    LabeledError::new(format!("Entry {index}, element {j}: expected a number"))
+                        .with_label("Vector elements must be floats or ints", span)
+                })
+        })
+        .collect()
+}
+
+fn validate_index_name(name: &str) -> Result<(), LabeledError> {
+    if name.trim().is_empty() {
+        return Err(LabeledError::new("Vector index name cannot be empty"));
+    }
+    if name.len() > 255 {
+        return Err(LabeledError::new("Vector index name too long (max 255 characters)"));
+    }
+    if !name.chars().all(|c| c.is_alphanumeric() || c == '_' || c == '-') {
+        return Err(LabeledError::new(
+            "Vector index name may only contain alphanumeric characters, underscores, and hyphens",
+        ));
+    }
+    Ok(())
+}
+
+fn validate_dimensions(dimensions: i64) -> Result<(), LabeledError> {
+    if dimensions <= 0 {
+        return Err(LabeledError::new("Vector dimensions must be positive"));
+    }
+    if dimensions > 4096 {
+        return Err(LabeledError::new("Vector dimensions too large (max 4096)"));
+    }
+    Ok(())
+}
+
+fn validate_limit(limit: i64) -> Result<(), LabeledError> {
+    if limit <= 0 {
+        return Err(LabeledError::new("Search limit must be positive"));
+    }
+    if limit > 10000 {
+        return Err(LabeledError::new("Search limit too large (max 10000)"));
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn validate_index_name_empty() { assert!(validate_index_name("").is_err()); }
+    #[test]
+    fn validate_index_name_too_long() { assert!(validate_index_name(&"a".repeat(256)).is_err()); }
+    #[test]
+    fn validate_index_name_invalid_chars() { assert!(validate_index_name("bad name").is_err()); }
+    #[test]
+    fn validate_index_name_ok() { assert!(validate_index_name("valid_index-123").is_ok()); }
+    #[test]
+    fn validate_dimensions_zero() { assert!(validate_dimensions(0).is_err()); }
+    #[test]
+    fn validate_dimensions_too_large() { assert!(validate_dimensions(5000).is_err()); }
+    #[test]
+    fn validate_dimensions_ok() { assert!(validate_dimensions(384).is_ok()); }
+    #[test]
+    fn validate_limit_zero() { assert!(validate_limit(0).is_err()); }
+    #[test]
+    fn validate_limit_too_large() { assert!(validate_limit(20000).is_err()); }
+    #[test]
+    fn validate_limit_ok() { assert!(validate_limit(100).is_ok()); }
+    #[test]
+    fn parse_metric_known() {
+        assert!(parse_metric(Some("cosine"), Span::unknown()).is_ok());
+        assert!(parse_metric(Some("dot"), Span::unknown()).is_ok());
+        assert!(parse_metric(Some("euclidean"), Span::unknown()).is_ok());
+        assert!(parse_metric(Some("euclidean_squared"), Span::unknown()).is_ok());
+    }
+    #[test]
+    fn parse_metric_unknown() { assert!(parse_metric(Some("manhattan"), Span::unknown()).is_err()); }
+}

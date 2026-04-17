@@ -1,0 +1,190 @@
+{
+  "reportFormat": "CTRF",
+  "specVersion": "0.0.0",
+  "reportId": "bca73428-0267-4395-8b8f-69978066a22a",
+  "timestamp": "1776438509863232064",
+  "generatedBy": "nu_plugin_cblite integration tests",
+  "results": {
+    "tool": {
+      "name": "Nushell Integration Tests"
+    },
+    "summary": {
+      "tests": 5,
+      "passed": 4,
+      "failed": 1,
+      "pending": 0,
+      "skipped": 0,
+      "other": 0,
+      "start": 1776438506250831312,
+      "stop": 1776438509862869693
+    },
+    "tests": [
+      {
+        "name": "test_realtime_stream_document_events",
+        "status": "passed",
+        "duration": 301208671,
+        "start": 1776438506250890909,
+        "stop": 1776438506552099580,
+        "suite": "acceptance",
+        "type": "integration",
+        "filepath": "tests/cblite_integration_test.nu",
+        "tags": [
+          "cblite",
+          "integration",
+          "database"
+        ],
+        "stdout": [
+          "Register database: Database 'memory' completed successfully",
+          "Use database: Now using database 'memory'"
+        ]
+      },
+      {
+        "name": "test_realtime_stream_status_events",
+        "status": "passed",
+        "duration": 205404312,
+        "start": 1776438506552312414,
+        "stop": 1776438506757716726,
+        "suite": "acceptance",
+        "type": "integration",
+        "filepath": "tests/cblite_integration_test.nu",
+        "tags": [
+          "cblite",
+          "integration",
+          "database"
+        ]
+      },
+      {
+        "name": "test_async_replication_no_poll_delay",
+        "status": "passed",
+        "duration": 2927722503,
+        "start": 1776438506757855693,
+        "stop": 1776438509685578196,
+        "suite": "acceptance",
+        "type": "integration",
+        "filepath": "tests/cblite_integration_test.nu",
+        "tags": [
+          "cblite",
+          "integration",
+          "database"
+        ],
+        "stdout": [
+          "Load sync config: ",
+          "Set admin sync context: Now using sync 'admin'",
+          "Register database: Database 'memory' completed successfully",
+          "Use database: Now using database 'memory'",
+          "Insert timing test document: Document 'async_timing_doc' saved successfully",
+          "One-shot push replication: [Replication started for target: ws://127.0.0.1:4985/async_test, Direction: push, Collections: _default._default, Replication ID: ws:__127.0.0.1:4985_async_test-1776438509150]"
+        ],
+        "stderr": [
+          "Create SG database async_test failed: Forbidden - insufficient permissions (status 403 Forbidden): Forbidden"
+        ]
+      },
+      {
+        "name": "test_vector_index_create_and_query",
+        "status": "failed",
+        "duration": 141810200,
+        "start": 1776438509685754451,
+        "stop": 1776438509827564651,
+        "suite": "acceptance",
+        "type": "integration",
+        "filepath": "tests/cblite_integration_test.nu",
+        "tags": [
+          "cblite",
+          "integration",
+          "database"
+        ],
+        "stdout": [
+          "Register database: Database 'memory' completed successfully",
+          "Use database: Now using database 'memory'",
+          "Create rag.embeddings collection: Collection ''embeddings' in scope 'rag'' completed successfully",
+          "Insert vec_doc_1: Document 'vec_doc_1' saved successfully",
+          "Insert vec_doc_2: Document 'vec_doc_2' saved successfully",
+          "Insert vec_doc_3: Document 'vec_doc_3' saved successfully",
+          "Insert vec_doc_4: Document 'vec_doc_4' saved successfully",
+          "Insert vec_doc_5: Document 'vec_doc_5' saved successfully",
+          "Insert vec_doc_6: Document 'vec_doc_6' saved successfully",
+          "Insert vec_doc_7: Document 'vec_doc_7' saved successfully",
+          "Insert vec_doc_8: Document 'vec_doc_8' saved successfully",
+          "Insert vec_doc_9: Document 'vec_doc_9' saved successfully",
+          "Insert vec_doc_10: Document 'vec_doc_10' saved successfully",
+          "Insert vec_doc_11: Document 'vec_doc_11' saved successfully",
+          "Insert vec_doc_12: Document 'vec_doc_12' saved successfully",
+          "Insert vec_doc_13: Document 'vec_doc_13' saved successfully",
+          "Insert vec_doc_14: Document 'vec_doc_14' saved successfully",
+          "Insert vec_doc_15: Document 'vec_doc_15' saved successfully",
+          "Insert vec_doc_16: Document 'vec_doc_16' saved successfully",
+          "Insert vec_doc_17: Document 'vec_doc_17' saved successfully",
+          "Insert vec_doc_18: Document 'vec_doc_18' saved successfully",
+          "Insert vec_doc_19: Document 'vec_doc_19' saved successfully",
+          "Insert vec_doc_20: Document 'vec_doc_20' saved successfully",
+          "Insert vec_doc_21: Document 'vec_doc_21' saved successfully",
+          "Insert vec_doc_22: Document 'vec_doc_22' saved successfully",
+          "Insert vec_doc_23: Document 'vec_doc_23' saved successfully",
+          "Insert vec_doc_24: Document 'vec_doc_24' saved successfully",
+          "Insert vec_doc_25: Document 'vec_doc_25' saved successfully",
+          "Insert vec_doc_26: Document 'vec_doc_26' saved successfully",
+          "Insert vec_doc_27: Document 'vec_doc_27' saved successfully",
+          "Insert vec_doc_28: Document 'vec_doc_28' saved successfully",
+          "Insert vec_doc_29: Document 'vec_doc_29' saved successfully",
+          "Insert vec_doc_30: Document 'vec_doc_30' saved successfully",
+          "Insert vec_doc_31: Document 'vec_doc_31' saved successfully",
+          "Insert vec_doc_32: Document 'vec_doc_32' saved successfully",
+          "Insert vec_doc_33: Document 'vec_doc_33' saved successfully",
+          "Insert vec_doc_34: Document 'vec_doc_34' saved successfully",
+          "Insert vec_doc_35: Document 'vec_doc_35' saved successfully",
+          "Insert vec_doc_36: Document 'vec_doc_36' saved successfully",
+          "Insert vec_doc_37: Document 'vec_doc_37' saved successfully",
+          "Insert vec_doc_38: Document 'vec_doc_38' saved successfully",
+          "Insert vec_doc_39: Document 'vec_doc_39' saved successfully",
+          "Insert vec_doc_40: Document 'vec_doc_40' saved successfully",
+          "Insert vec_doc_41: Document 'vec_doc_41' saved successfully",
+          "Insert vec_doc_42: Document 'vec_doc_42' saved successfully",
+          "Insert vec_doc_43: Document 'vec_doc_43' saved successfully",
+          "Insert vec_doc_44: Document 'vec_doc_44' saved successfully",
+          "Insert vec_doc_45: Document 'vec_doc_45' saved successfully",
+          "Insert vec_doc_46: Document 'vec_doc_46' saved successfully",
+          "Insert vec_doc_47: Document 'vec_doc_47' saved successfully",
+          "Insert vec_doc_48: Document 'vec_doc_48' saved successfully",
+          "Insert vec_doc_49: Document 'vec_doc_49' saved successfully",
+          "Insert vec_doc_50: Document 'vec_doc_50' saved successfully"
+        ],
+        "stderr": [
+          "Create vector index embedding_idx failed: Failed to load vector search extension",
+          "Vector similarity query failed: Query creation failed"
+        ]
+      },
+      {
+        "name": "test_predictive_query",
+        "status": "passed",
+        "duration": 35100730,
+        "start": 1776438509827672038,
+        "stop": 1776438509862772768,
+        "suite": "acceptance",
+        "type": "integration",
+        "filepath": "tests/cblite_integration_test.nu",
+        "tags": [
+          "cblite",
+          "integration",
+          "database"
+        ],
+        "stdout": [
+          "Register database: Database 'memory' completed successfully",
+          "Use database: Now using database 'memory'",
+          "Register sentiment predictive model: Registered predictive model 'sentiment'",
+          "Insert prediction test document: Document 'pred_doc_1' saved successfully",
+          "PREDICTION() query: {score: 1.0}",
+          "Unregister sentiment predictive model: Unregistered predictive model 'sentiment'"
+        ]
+      }
+    ],
+    "environment": {
+      "appName": "nu_plugin_cblite",
+      "buildName": "integration-tests",
+      "buildNumber": 1
+    }
+  },
+  "extra": {
+    "testFramework": "Nushell",
+    "testType": "integration"
+  }
+}

@@ -1,0 +1,21 @@
+version = 1
+
+[[cblite]]
+identifier = "test"
+path = "test_data/testsg"
+default-scope = "_default"
+default-collection = "_default"
+
+[[sync]]
+identifier = "local"
+endpoint = "http://127.0.0.1:4984/mobile"
+username = "Administrator"
+password = "password"
+
+[[async]]
+identifier = "admin"
+endpoint = "http://127.0.0.1:4985"
+username = "Administrator"
+password = "password"
+admin-port = 4985
+metrics-port = 4988

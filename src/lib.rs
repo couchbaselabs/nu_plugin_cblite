@@ -1,0 +1,159 @@
+pub mod commands;
+mod context;
+mod config;
+mod database_info;
+mod sync_info;
+pub mod active_replication;
+#[cfg(feature = "enterprise")]
+pub mod active_listener;
+mod ops;
+
+use crate::commands::*;
+use crate::context::CblContext;
+// Plugin operation modules
+use nu_plugin::Plugin;
+use std::collections::HashMap;
+use std::env;
+use std::sync::{Arc, Mutex, MutexGuard};
+
+pub struct CouchbaseLitePlugin {
+    pub(crate) context: Arc<Mutex<CblContext>>,
+}
+
+// Implement Send manually since we control the synchronization
+// The underlying Database is not thread-safe, but we ensure thread-safe access
+// through Arc<Mutex<>> at the plugin level
+unsafe impl Send for CouchbaseLitePlugin {}
+
+impl Plugin for CouchbaseLitePlugin {
+    fn version(&self) -> String {
+        env!("CARGO_PKG_VERSION").into()
+    }
+
+    fn commands(&self) -> Vec<Box<dyn nu_plugin::PluginCommand<Plugin = Self>>> {
+        let apps_public_commands = crate::commands::appservices::public::all_commands();
+        let apps_admin_commands = crate::commands::appservices::admin::all_commands();
+        let apps_metric_commands = crate::commands::appservices::metrics::all_commands();
+
+        let sg_public_commands = crate::commands::sg::public::all_commands();
+        let sg_admin_commands = crate::commands::sg::admin::all_commands();
+        let sg_metric_commands = crate::commands::sg::metrics::all_commands();
+
+        let mut commands: Vec<Box<dyn nu_plugin::PluginCommand<Plugin = Self>>> = vec![
+            Box::new(CbmEnv),
+            Box::new(CbmEnvRegisterCBL),
+            Box::new(CbmEnvUnregisterCBL),
+            Box::new(CbmEnvList),
+            Box::new(CbmEnvUseCBL),
+            Box::new(CbmEnvUseSync),
+            Box::new(CbmEnvScopeCBL),
+            Box::new(CbmEnvCollectionCBL),
+            Box::new(CblEnvCollectionCreate),
+            Box::new(CblEnvCollectionDelete),
+            Box::new(CblEnvMaintenance),
+            Box::new(CblDocGet),
+            Box::new(CblDocUpsert),
+            Box::new(CblDocRemove),
+            Box::new(CblDocs),
+            Box::new(CblDocExist),
+            Box::new(CblDocInsert),
+            Box::new(CblDocImport),
+            Box::new(CblDocRemoveExpiration),
+            Box::new(CblDocGetExpiration),
+            Box::new(CblDocSetExpiration),
+            Box::new(CblQuery),
+            Box::new(CblIndexCreate),
+            Box::new(CblIndexCreateArray),
+            Box::new(CblIndexList),
+            Box::new(CblIndexGet),
+            Box::new(CblIndexDelete),
+            Box::new(CBMClose),
+            Box::new(CBMInit),
+            Box::new(CBMStatus),
+            Box::new(CblReplication),
+            Box::new(CblReplicationWatch),
+            Box::new(CblReplicationStop),
+            Box::new(CblReplicationList),
+            Box::new(CBLBlobInfo),
+            Box::new(CBLCreateBlob),
+            Box::new(CBLDeleteBlob),
+            Box::new(CBLBlobSaveStandalone),
+            Box::new(CBLBlobGetStandalone),
+            Box::new(CBLBlobDeleteStandalone),
+            Box::new(CBLDatabaseCopy),
+            Box::new(CBLDatabaseDelete),
+            Box::new(CBLDatabaseExists),
+            Box::new(CBLScope),
+            Box::new(CBLCollection),
+            Box::new(CblVectorSearch),
+            Box::new(CblVectorIndexCreate),
+            Box::new(CblVectorIndexPending),
+            Box::new(CblVectorIndexUpdate),
+            Box::new(CblVectorIndexList),
+            Box::new(CblVectorIndexDelete),
+            Box::new(CblSchemaExport),
+            Box::new(CblSchemaImport),
+            Box::new(CblFtsIndexCreate),
+            Box::new(CblFtsIndexList),
+            Box::new(CblFtsIndexDelete),
+            Box::new(CblFtsSearch),
+            Box::new(CblPredictionRegister),
+            Box::new(CblPredictionUnregister),
+            #[cfg(feature = "enterprise")]
+            Box::new(CblReplicationDb),
+            #[cfg(feature = "enterprise")]
+            Box::new(CblReplicationListen),
+            #[cfg(feature = "enterprise")]
+            Box::new(CblReplicationListenBg),
+            #[cfg(feature = "enterprise")]
+            Box::new(CblReplicationListenStop),
+            #[cfg(feature = "enterprise")]
+            Box::new(CblReplicationListenList),
+            Box::new(StreamChars),
+            Box::new(PauseStream),
+            Box::new(ResumeStream),
+        ];
+
+        commands.extend(apps_public_commands);
+        commands.extend(apps_admin_commands);
+        commands.extend(apps_metric_commands);
+
+        commands.extend(sg_public_commands);
+        commands.extend(sg_admin_commands);
+        commands.extend(sg_metric_commands);
+
+        commands
+    }
+}
+
+impl CouchbaseLitePlugin {
+    pub fn new() -> Self {
+        Self {
+            context: Arc::new(Mutex::new(CblContext::new(
+                HashMap::new(),
+                HashMap::new(),
+                HashMap::new(),
+                Arc::new(Mutex::new(None)),
+                Arc::new(Mutex::new(None)),
+                Arc::new(Mutex::new(None)),
+                Arc::new(Mutex::new(false)),
+                None,
+                None
+            )))
+        }
+    }
+
+    pub fn get_context(&self) -> MutexGuard<CblContext> {
+        self.context.lock().unwrap()
+    }
+
+    pub fn get_context_mut(&self) -> MutexGuard<CblContext> {
+        self.context.lock().unwrap()
+    }
+
+    pub fn get_plugin_status(&self) -> bool {
+        let context = self.get_context();
+        context.initialized()
+    }
+
+}

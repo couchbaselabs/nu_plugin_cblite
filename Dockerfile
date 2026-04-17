@@ -1,0 +1,61 @@
+# Multi-stage build for production deployment
+FROM rust:latest AS builder
+
+WORKDIR /app
+
+# Copy manifest files first for better caching
+COPY Cargo.toml Cargo.lock ./
+
+# Copy source code
+COPY src ./src
+COPY build.rs ./
+
+# Build the plugin with community edition (default)
+ARG EDITION=community
+ENV CARGO_FEATURE_${EDITION^^}=1
+
+# Build in release mode
+RUN cargo build --release --features=$EDITION
+
+# Production stage
+FROM debian:bookworm-slim
+
+# Install runtime dependencies
+RUN apt-get update && apt-get install -y \
+    libssl3 \
+    ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+# Create a non-root user
+RUN useradd -r -s /bin/false nu_plugin
+
+# Create application directory
+WORKDIR /app
+
+# Copy the binary and its bundled libraries from builder stage
+COPY --from=builder /app/target/release/nu_plugin_cbl /usr/local/bin/
+COPY --from=builder /app/target/release/libs /usr/local/lib/nu_plugin_cbl/
+
+# Set proper ownership and permissions
+RUN chown -R nu_plugin:nu_plugin /usr/local/bin/nu_plugin_cbl /usr/local/lib/nu_plugin_cbl && \
+    chmod 755 /usr/local/bin/nu_plugin_cbl && \
+    chmod 755 /usr/local/lib/nu_plugin_cbl && \
+    chmod 755 /usr/local/lib/nu_plugin_cbl/*
+
+# Update dynamic linker cache
+RUN ldconfig /usr/local/lib/nu_plugin_cbl/
+
+# Switch to non-root user
+USER nu_plugin
+
+# Set the library path for runtime
+ENV LD_LIBRARY_PATH="/usr/local/lib/nu_plugin_cbl:$LD_LIBRARY_PATH"
+
+# Default command (can be overridden)
+CMD ["/usr/local/bin/nu_plugin_cbl", "--help"]
+
+# Labels for better container management
+LABEL org.opencontainers.image.title="Nushell Couchbase Lite Plugin" \
+      org.opencontainers.image.description="A Nushell plugin for managing Couchbase Lite databases" \
+      org.opencontainers.image.vendor="ldoguin" \
+      org.opencontainers.image.source="https://github.com/ldoguing/nu_plugin_cbl"

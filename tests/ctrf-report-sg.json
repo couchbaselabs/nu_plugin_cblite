@@ -1,0 +1,91 @@
+{
+  "reportFormat": "CTRF",
+  "specVersion": "0.0.0",
+  "reportId": "afd7aa11-1445-425f-b7e5-86abbfd13bed",
+  "timestamp": "1775161322070917040",
+  "generatedBy": "nu_plugin_cblite integration tests",
+  "results": {
+    "tool": {
+      "name": "Nushell Integration Tests"
+    },
+    "summary": {
+      "tests": 2,
+      "passed": 2,
+      "failed": 0,
+      "pending": 0,
+      "skipped": 0,
+      "other": 0,
+      "start": 1775161138807172530,
+      "stop": 1775161322068516461
+    },
+    "tests": [
+      {
+        "name": "test_replication_integration",
+        "status": "passed",
+        "duration": 2402902369,
+        "start": 1775161138808109872,
+        "stop": 1775161141211012241,
+        "suite": "integration",
+        "type": "integration",
+        "filepath": "tests/cblite_integration_test.nu",
+        "tags": [
+          "cblite",
+          "integration",
+          "database"
+        ],
+        "stdout": [
+          "Register local database local_test_db: Database 'local_test_db' completed successfully",
+          "Use local database local_test_db: Now using database 'local_test_db'",
+          "Create local document: Document 'local_doc_1234' saved successfully",
+          "Verify SG database mobile is accessible: {committed_update_seq: 1, compact_running: false, db_name: mobile, disk_format_version: 0, instance_start_time: 1775160523610380, purge_seq: 0, server_uuid: 7e55139b536103b26718f3c73fd917e8, state: Online, update_seq: 1}",
+          "Create remote document via Sync Gateway admin API: {id: remote_doc_4567, ok: true, rev: 1-4698ecd8977c9930af7850fdbbaae89e}",
+          "Start bidirectional replication: [Replication started for target: ws://127.0.0.1:4984/mobile, Direction: both, Collections: _default._default, Replication ID: ws:__127.0.0.1:4984_mobile-1775161139624]",
+          "Verify local document exists in remote Sync Gateway: true",
+          "Verify remote document exists in local database: true"
+        ]
+      },
+      {
+        "name": "test_unstable_network_replication",
+        "status": "passed",
+        "duration": 180854547774,
+        "start": 1775161141212424781,
+        "stop": 1775161322066972555,
+        "suite": "integration",
+        "type": "integration",
+        "filepath": "tests/cblite_integration_test.nu",
+        "tags": [
+          "cblite",
+          "integration",
+          "database"
+        ],
+        "stdout": [
+          "Register local DB field_device: Database 'field_device' completed successfully",
+          "Open field_device: Now using database 'field_device'",
+          "Write evt_001 locally: Document 'evt_001' saved successfully",
+          "Write evt_002 locally: Document 'evt_002' saved successfully",
+          "Write evt_003 locally: Document 'evt_003' saved successfully",
+          "Write evt_004 locally: Document 'evt_004' saved successfully",
+          "Write evt_005 locally: Document 'evt_005' saved successfully",
+          "Push phase-1 docs to Sync Gateway: [Replication started for target: ws://127.0.0.1:4984/mobile, Direction: push, Collections: _default._default, Replication ID: ws:__127.0.0.1:4984_mobile-1775161141623]",
+          "Write evt_006 while offline: Document 'evt_006' saved successfully",
+          "Write evt_007 while offline: Document 'evt_007' saved successfully",
+          "Write evt_008 while offline: Document 'evt_008' saved successfully",
+          "Restart Couchbase environment: ",
+          "Re-set admin sync context after restart: Now using sync 'admin'",
+          "Write remote command doc to SG (simulates update during outage): {id: evt_remote_999, ok: true, rev: 1-181f910aeb6f2e7aa413f789c7bf8695}",
+          "Push accumulated offline docs to Sync Gateway: [Replication started for target: ws://127.0.0.1:4984/mobile, Direction: push, Collections: _default._default, Replication ID: ws:__127.0.0.1:4984_mobile-1775161320695]",
+          "Pull remote command doc from Sync Gateway: [Replication started for target: ws://127.0.0.1:4984/mobile, Direction: pull, Collections: _default._default, Replication ID: ws:__127.0.0.1:4984_mobile-1775161321218]"
+        ]
+      }
+    ],
+    "environment": {
+      "appName": "nu_plugin_cblite",
+      "buildName": "integration-tests",
+      "buildNumber": 1
+    }
+  },
+  "extra": {
+    "testFramework": "Nushell",
+    "testType": "integration"
+  }
+}

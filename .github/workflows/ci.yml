@@ -1,0 +1,162 @@
+name: CI/CD Pipeline
+
+on:
+  push:
+    branches: [ main, develop ]
+  pull_request:
+    branches: [ main ]
+
+env:
+  CARGO_TERM_COLOR: always
+  CBL_VERSION: "4.0.3"           # Pin to a specific version (e.g. "3.2.1"), or leave empty for latest
+  CBL_VS_VERSION: "1.0.0"  # Couchbase Lite Vector Search extension version
+
+jobs:
+  test:
+    name: Test
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Install system dependencies
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y libssl-dev pkg-config curl
+
+    - name: Install Couchbase Lite C (enterprise)
+      run: |
+        curl -O https://packages.couchbase.com/releases/couchbase-release/couchbase-release-1.0-noarch.deb
+        sudo apt install -y ./couchbase-release-1.0-noarch.deb
+        sudo apt-get update
+        if [ -n "$CBL_VERSION" ]; then
+          sudo apt-get install -y libcblite="$CBL_VERSION" libcblite-dev="$CBL_VERSION"
+        else
+          sudo apt-get install -y libcblite libcblite-dev
+        fi
+
+    - name: Install Couchbase Lite Vector Search extension
+      run: |
+        curl -sSL "https://packages.couchbase.com/releases/couchbase-lite-vector-search/$CBL_VS_VERSION/couchbase-lite-vector-search-$CBL_VS_VERSION-linux-x86_64.zip" \
+          -o /tmp/cbl-vector-search.zip
+        unzip -j /tmp/cbl-vector-search.zip 'lib/*' -d /tmp/cbl-vs-lib
+        sudo cp /tmp/cbl-vs-lib/CouchbaseLiteVectorSearch.so /usr/local/lib/
+        sudo cp /tmp/cbl-vs-lib/libgomp.so.1 /tmp/cbl-vs-lib/libgomp.so.1.0.0 /usr/local/lib/
+        sudo ldconfig
+
+    - name: Install Rust toolchain
+      uses: dtolnay/rust-toolchain@stable
+
+    - name: Cache cargo registry
+      uses: actions/cache@v3
+      with:
+        path: |
+          ~/.cargo/registry
+          ~/.cargo/git
+          target
+        key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
+
+    - name: Run tests
+      run: cargo test --verbose
+
+    - name: Build release binary (community)
+      run: cargo build --release --features=community
+
+    - name: Build release binary (enterprise)
+      run: cargo build --release --features=enterprise
+
+    - name: Test binary portability
+      run: |
+        # Test that binary works from different locations
+        mkdir -p /tmp/test_deploy
+        cp target/release/nu_plugin_cbl /tmp/test_deploy/
+        cp -r target/release/libs /tmp/test_deploy/
+        cd /tmp/test_deploy
+        ./nu_plugin_cbl --version
+
+    - name: Upload artifacts
+      uses: actions/upload-artifact@v3
+      with:
+        name: nu_plugin_cbl-${{ runner.os }}
+        path: |
+          target/release/nu_plugin_cbl
+          target/release/libs/
+
+  build-docker:
+    name: Build Docker Image
+    runs-on: ubuntu-latest
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Set up Docker Buildx
+      uses: docker/setup-buildx-action@v3
+
+    - name: Log in to Docker Hub
+      if: github.event_name == 'push'
+      uses: docker/login-action@v3
+      with:
+        username: ${{ secrets.DOCKER_USERNAME }}
+        password: ${{ secrets.DOCKER_PASSWORD }}
+
+    - name: Extract metadata
+      id: meta
+      uses: docker/metadata-action@v5
+      with:
+        images: nu-plugin-cbl
+        tags: |
+          type=ref,event=branch
+          type=ref,event=pr
+          type=sha,prefix={{branch}}-
+          type=raw,value=latest,enable={{is_default_branch}}
+
+    - name: Build and push Docker image
+      uses: docker/build-push-action@v5
+      with:
+        context: .
+        push: ${{ github.event_name == 'push' }}
+        tags: ${{ steps.meta.outputs.tags }}
+        labels: ${{ steps.meta.outputs.labels }}
+        cache-from: type=gha
+        cache-to: type=gha,mode=max
+
+  release:
+    name: Create Release
+    runs-on: ubuntu-latest
+    needs: [test, build-docker]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Build release binaries
+      run: |
+        # Build for multiple platforms
+        cargo build --release --features=community --target=x86_64-unknown-linux-gnu
+        cargo build --release --features=enterprise --target=x86_64-unknown-linux-gnu
+
+    - name: Create release archive
+      run: |
+        mkdir -p release
+        tar -czf release/nu_plugin_cbl-linux-community.tar.gz \
+          -C target/x86_64-unknown-linux-gnu/release nu_plugin_cbl \
+          -C ../../../ target/x86_64-unknown-linux-gnu/release/libs/
+        tar -czf release/nu_plugin_cbl-linux-enterprise.tar.gz \
+          -C target/x86_64-unknown-linux-gnu/release nu_plugin_cbl \
+          -C ../../../ target/x86_64-unknown-linux-gnu/release/libs/
+
+    - name: Generate checksums
+      run: |
+        cd release
+        sha256sum *.tar.gz > checksums.txt
+
+    - name: Create GitHub release
+      uses: softprops/action-gh-release@v1
+      with:
+        files: |
+          release/*.tar.gz
+          release/checksums.txt
+        generate_release_notes: true
+        draft: false
+        prerelease: false
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

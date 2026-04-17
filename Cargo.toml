@@ -1,0 +1,90 @@
+[workspace]
+
+[profile.release.package.tract-core]
+opt-level = 1
+[profile.release.package.tract-onnx]
+opt-level = 1
+[profile.release.package.tract-hir]
+opt-level = 1
+[profile.release.package.tract-linalg]
+opt-level = 1
+[profile.release.package.tract-nnef]
+opt-level = 1
+members = ["openapi-macro/openapi_plugin_macro", "tauri-plugin-cblite"]
+
+[package]
+name = "nu_plugin_cbl"
+version = "0.1.0"
+edition = "2024"
+authors = ["ldoguin"]
+description = "A Nushell plugin for managing Couchbase Lite databases"
+license = "MIT"
+repository = "https://github.com/ldoguing/nu_plugin_cbl"
+homepage = "https://github.com/ldoguing/nu_plugin_cbl"
+documentation = "https://github.com/ldoguing/nu_plugin_cbl"
+keywords = ["nushell", "plugin", "couchbase", "lite", "database"]
+categories = ["database", "api-bindings"]
+build = "build.rs"
+
+# Metadata for better package management
+[package.metadata]
+maintainer = "ldoguin"
+native-dependencies = ["libcblite.so.3"]
+
+[features]
+default = ["couchbase_lite/enterprise"]
+enterprise = ["couchbase_lite/enterprise", "tract-onnx"]
+tract-onnx = ["dep:tract-onnx"]
+
+[dependencies]
+dirs = "5.0.1"
+# Nushell dependencies - pinned to specific versions for stability
+nu-plugin = "0.111.0"
+nu-protocol = "0.111.0"
+nu-json = "0.111.0"
+log = { version = "0.4.22", features = ["max_level_trace"]}
+tract-onnx = { version = "0.21", optional = true }
+# Serialization dependencies
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+toml = "0.8.14"
+base64 = "0.22"
+
+# Logging
+env_logger = "0.11.7"
+thiserror = "2.0.17"
+# Main dependency for Couchbase Lite - pinned to specific commit for reproducibility
+#couchbase_lite = { git = "https://github.com/doctolib/couchbase-lite-rust", rev = "392eea0", default-features = false }
+#couchbase_lite = { git = "https://github.com/doctolib/couchbase-lite-rust", default-features = false }
+#couchbase_lite = { git = "https://github.com/ldoguin/couchbase-lite-rust", default-features = false }
+couchbase_lite = { path = "../couchbase-lite-rust", default-features = false }
+chrono = "0.4.42"
+
+# OpenAPI
+tokio = { version = "1.0", features = ["full"] }
+reqwest = {version =  "0.12.24", features = ["blocking"] }
+reqwest-middleware = { version = "0.4.2", features = ["json"] }
+openapi_plugin_macro = {path = "openapi-macro/openapi_plugin_macro" }
+valico = "4.0.0"
+anyhow = { version = "1.0.100", features = ["backtrace"] }
+crossterm = "0.29.0"
+
+[dev-dependencies]
+tempfile = "3.8"
+
+[build-dependencies]
+# Build-time dependencies for native library handling
+cc = "1.0"
+pkg-config = "0.3"
+
+#[lib]
+#name = "nu_plugin_cbl"
+#crate-type = ["rlib"]
+
+[[bin]]
+name = "nu_plugin_cbl"
+path = "src/main.rs"
+
+# Note: libcblite.so.3 is embedded in the binary via build.rs
+# The shared library is copied from the couchbase-lite-rust dependency
+# to the output directory during build, making the binary self-contained

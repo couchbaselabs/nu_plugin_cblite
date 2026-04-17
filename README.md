@@ -1,0 +1,387 @@
+# Nushell Couchbase Lite Plugin
+
+[![CI/CD Pipeline](https://github.com/ldoguing/nu_plugin_cbl/actions/workflows/ci.yml/badge.svg)](https://github.com/ldoguing/nu_plugin_cbl/actions/workflows/ci.yml)
+[![Docker Image](https://img.shields.io/docker/build/ldoguing/nu-plugin-cbl)](https://hub.docker.com/r/ldoguing/nu-plugin-cbl)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+
+A production-ready Nushell plugin for managing Couchbase Lite databases with native library bundling and comprehensive deployment support.
+
+## Features
+
+- 🚀 **Self-contained binaries** with bundled native libraries
+- 🐳 **Docker support** with multi-stage builds
+- 🔄 **CI/CD integration** with GitHub Actions
+- 📦 **Multiple deployment options** (system packages, containers, archives)
+- 🔒 **Security hardened** with proper permissions and non-root containers
+- ⚡ **High performance** with optimized native library handling
+- 🛠️ **Easy installation** with automated setup scripts
+- 🌐 **Couchbase Capella App Services** REST API integration
+- 👥 **User and role management** for App Services
+- 📊 **Metrics and monitoring** capabilities
+- 🔗 **Flexible connection modes** (registered syncs or direct parameters)
+
+## Quick Start
+
+### Using the Installation Script (Recommended)
+
+```bash
+# Clone the repository
+git clone https://github.com/ldoguing/nu_plugin_cbl.git
+cd nu_plugin_cbl
+
+# Build and install with community edition (default)
+./install.sh community
+
+# Or install with enterprise edition
+./install.sh enterprise
+```
+
+### Using Make (Alternative)
+
+```bash
+# Build and install
+make install
+
+# Or for enterprise edition
+make install-enterprise
+```
+
+### Manual Installation
+
+```bash
+# Build the plugin
+cargo build --release --features=community
+
+# Install binary and libraries
+mkdir -p ~/.cargo/bin
+cp target/release/nu_plugin_cbl ~/.cargo/bin/
+cp -r target/release/libs/* ~/.local/lib/nu_plugin_cbl/
+
+# Register with Nushell
+plugin add ~/.cargo/bin/nu_plugin_cbl
+plugin use cbl
+```
+
+## Production Deployment
+
+### 1. Bundle Dependencies with Binary
+
+The plugin automatically bundles `libcblite.so.3` with the binary using relative rpath (`$ORIGIN/libs`) for maximum portability:
+
+```rust
+// In build.rs - production-ready library bundling
+println!("cargo:rustc-link-arg=-Wl,-rpath,$ORIGIN/libs");
+println!("cargo:rustc-link-arg=-Wl,--disable-new-dtags");
+```
+
+### 2. Version Management
+
+Dependencies are pinned to specific versions for reproducible builds:
+
+```toml
+# Cargo.toml - pinned dependencies
+couchbase_lite = { git = "https://github.com/doctolib/couchbase-lite-rust", rev = "392eea0", default-features = false }
+nu-plugin = "0.97.1"
+nu-protocol = "0.97.1"
+```
+
+### 3. Containerization Strategy
+
+Multi-stage Docker build for optimal image size:
+
+```dockerfile
+# Multi-stage build
+FROM rust:latest AS builder
+# ... build stage
+
+FROM debian:bookworm-slim
+# ... production stage with bundled libraries
+```
+
+**Run with Docker Compose:**
+
+```bash
+# Start the service
+make docker-run
+
+# Or manually
+docker-compose up -d
+
+# Stop the service
+make docker-stop
+```
+
+### 4. CI/CD Pipeline Integration
+
+Automated testing, building, and deployment:
+
+```yaml
+# .github/workflows/ci.yml
+- name: Test binary portability
+  run: |
+    cp target/release/nu_plugin_cbl /tmp/test_deploy/
+    cp -r target/release/libs /tmp/test_deploy/
+    cd /tmp/test_deploy && ./nu_plugin_cbl --version
+```
+
+### 5. Installation Script Improvements
+
+Production-ready installation with proper library handling:
+
+```bash
+#!/bin/bash
+# install.sh - handles binary and library installation
+install -Dm755 "$PLUGIN_BINARY" "$PLUGIN_INSTALL_DIR/"
+cp -r "$LIBS_DIR"/* "$LIB_INSTALL_DIR/"
+ldconfig "$LIB_INSTALL_DIR"  # Update system library cache
+```
+
+## Usage Examples
+
+### Basic Setup
+
+```nushell
+# Register your database files
+cbl-env register users ./data/users.cblite2
+cbl-env register products ./data/products.cblite2
+
+# List registered databases
+cbl-env list
+
+# Switch to a database
+cbl-env use users
+```
+
+### Document Operations
+
+```nushell
+# Create documents
+cbl-doc upsert user:alice {
+  name: "Alice Johnson",
+  email: "alice@example.com",
+  age: 28,
+  department: "Engineering",
+  active: true
+}
+
+# Query documents
+cbl-query 'SELECT * FROM _ WHERE department = "Engineering"'
+
+# Update documents
+cbl-doc upsert user:alice {
+  age: 29,
+  updated: (date now)
+}
+```
+
+### Advanced Queries
+
+```nushell
+# Parameterized queries
+cbl-query 'SELECT * FROM _ WHERE age > $min_age'
+  --parameters {min_age: 25}
+
+# Aggregation
+cbl-query 'SELECT department, COUNT(*) FROM _ GROUP BY department'
+
+# Complex filtering
+cbl-query 'SELECT * FROM _ WHERE skills CONTAINS "Rust"'
+```
+
+### Couchbase Capella App Services Integration
+
+The plugin provides comprehensive support for Couchbase Capella App Services REST API operations:
+
+#### User Management
+
+```nushell
+# Register App Services connection
+cbl-env register appservices https://your-apps.cloud.couchbase.com:4985 admin secret
+
+# Get user information
+appservices admin get-user travel-sample user123 --sync appservices
+
+# Create new user
+appservices admin create-user travel-sample newuser password123 --sync appservices --email user@example.com
+
+# Delete user
+appservices admin delete-user travel-sample olduser --sync appservices
+```
+
+#### Role Management
+
+```nushell
+# Get role information
+appservices admin get-role travel-sample admin --sync appservices
+```
+
+#### Session Management
+
+```nushell
+# Get current session
+appservices public get-session travel-sample --sync appservices
+```
+
+#### Metrics and Monitoring
+
+```nushell
+# Get system metrics
+appservices metrics get --sync appservices
+```
+
+#### Direct Connection Mode
+
+For one-off operations or when you don't want to register connections:
+
+```nushell
+# Direct connection without registration
+appservices admin get-user travel-sample user123 \
+  --url https://your-apps.cloud.couchbase.com:4985 \
+  --username admin \
+  --password secret
+
+# Create user with direct connection
+appservices admin create-user travel-sample newuser password123 \
+  --url https://your-apps.cloud.couchbase.com:4985 \
+  --username admin \
+  --password secret \
+  --email user@example.com \
+  --channels [channel1 channel2] \
+  --roles [role1 role2]
+```
+
+#### Available App Services Commands
+
+| Command | Description | Example |
+|---------|-------------|---------|
+| `appservices admin get-user` | Get user information | `appservices admin get-user db user --sync syncname` |
+| `appservices admin create-user` | Create new user | `appservices admin create-user db user pass --sync syncname` |
+| `appservices admin delete-user` | Delete user | `appservices admin delete-user db user --sync syncname` |
+| `appservices admin get-role` | Get role information | `appservices admin get-role db role --sync syncname` |
+| `appservices public get-session` | Get session info | `appservices public get-session db --sync syncname` |
+| `appservices metrics get` | Get system metrics | `appservices metrics get --sync syncname` |
+
+All commands support both `--sync <name>` for registered connections and direct parameters (`--url`, `--username`, `--password`).
+
+## Development
+
+### Prerequisites
+
+- Rust 1.70+
+- Nushell 0.97+
+- System dependencies: `libssl-dev`, `pkg-config`
+
+### Development Setup
+
+```bash
+# Install development dependencies
+make setup
+
+# Run tests
+make test
+
+# Format code
+make fmt
+
+# Lint code
+make lint
+
+# Build for development
+make dev
+```
+
+### Project Structure
+
+```
+├── src/                 # Source code
+│   ├── main.rs         # Plugin entry point
+│   ├── lib.rs          # Library definitions
+│   └── commands/       # Command implementations
+├── build.rs            # Build script for native libraries
+├── install.sh          # Installation script
+├── Dockerfile          # Container definition
+├── docker-compose.yml  # Container orchestration
+├── Makefile           # Build automation
+└── .github/workflows/ # CI/CD pipelines
+```
+
+## Deployment Options
+
+### 1. System Installation
+
+```bash
+# Install to system locations
+./install.sh community
+
+# Libraries are installed to ~/.local/lib/nu_plugin_cbl/
+# Binary is installed to ~/.cargo/bin/
+```
+
+### 2. Container Deployment
+
+```bash
+# Build and run container
+make docker-build
+make docker-run
+
+# Access at http://nu-plugin-cbl.localhost (if using Traefik)
+```
+
+### 3. Release Archives
+
+```bash
+# Create release packages
+make release
+
+# Archives created in release/ directory with checksums
+```
+
+### 4. CI/CD Deployment
+
+The GitHub Actions workflow automatically:
+- Runs tests on all pushes/PRs
+- Builds Docker images on main branch
+- Creates GitHub releases with binaries
+- Tests binary portability across locations
+
+## Security Considerations
+
+- **Non-root containers** for production deployment
+- **Proper file permissions** (755 for binaries, 644 for configs)
+- **Library validation** through checksums in releases
+- **Minimal base images** (Debian Bookworm Slim)
+- **Regular dependency updates** for security patches
+
+## Performance
+
+- **Native library bundling** eliminates runtime dependency issues
+- **Relative rpath** ensures portability across deployment locations
+- **Optimized Docker layers** for faster builds and smaller images
+- **Multi-stage builds** reduce final image size
+
+## Troubleshooting
+
+See [TROUBLESHOOTING.md](TROUBLESHOOTING.md) for common issues and solutions.
+
+## Contributing
+
+1. Fork the repository
+2. Create a feature branch
+3. Make your changes
+4. Add tests if applicable
+5. Run the full test suite: `make test`
+6. Submit a pull request
+
+## License
+
+MIT License - see [LICENSE](LICENSE) file for details.
+
+## Support
+
+- 📖 [Documentation](https://github.com/ldoguing/nu_plugin_cbl)
+- 🐛 [Issues](https://github.com/ldoguing/nu_plugin_cbl/issues)
+- 💬 [Discussions](https://github.com/ldoguing/nu_plugin_cbl/discussions)
+
+---
+
+**Note**: This plugin bundles Couchbase Lite native libraries for seamless deployment. The libraries are automatically copied to the output directory during build, making the binary completely self-contained and portable across different Linux systems.
