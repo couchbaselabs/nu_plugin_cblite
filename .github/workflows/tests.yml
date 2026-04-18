@@ -47,8 +47,8 @@ jobs:
         id: cargo-test
         continue-on-error: true
         run: |
-          touch /tmp/cargo-test.log
-          cargo test --verbose 2>&1 | tee /tmp/cargo-test.log
+          touch cargo-test.log
+          cargo test --verbose 2>&1 | tee cargo-test.log
 
       - name: Convert cargo output to CTRF
         if: always()
@@ -57,7 +57,7 @@ jobs:
           import json, re, sys
 
           try:
-              log = open("/tmp/cargo-test.log").read()
+              log = open("cargo-test.log").read()
           except FileNotFoundError:
               log = ""
           tests = []

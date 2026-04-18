@@ -23,11 +23,13 @@ def couchbase_sbx_run [] {
 
    print "▶ Creating mobile bucket..."
    loop {
-       let status = (curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:8091/pools/default/buckets -u Administrator:password \
-         -d name=mobile \
-         -d bucketType=couchbase \
-         -d ramQuotaMB=128 \
-         -d flushEnabled=1 | into string)
+       let status = try {
+           curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:8091/pools/default/buckets -u Administrator:password \
+             -d name=mobile \
+             -d bucketType=couchbase \
+             -d ramQuotaMB=128 \
+             -d flushEnabled=1 | into string
+       } catch { "000" }
        if $status == "202" or $status == "409" { break }
        print $"  ⏳ Waiting for bucket creation \(status: ($status)\)"
        sleep 3sec
@@ -36,7 +38,9 @@ def couchbase_sbx_run [] {
 
    print "▶ Waiting for bucket to become ready..."
    loop {
-       let status = (curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8091/pools/default/buckets/mobile -u Administrator:password | into string)
+       let status = try {
+           curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8091/pools/default/buckets/mobile -u Administrator:password | into string
+       } catch { "000" }
        if $status == "200" { break }
        print $"  ⏳ Bucket not ready yet \(status: ($status)\)"
        sleep 3sec
@@ -45,7 +49,9 @@ def couchbase_sbx_run [] {
 
    print "▶ Waiting for Sync Gateway ping..."
    loop {
-       let status = (curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:4985/_ping -u Administrator:password | into string)
+       let status = try {
+           curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:4985/_ping -u Administrator:password | into string
+       } catch { "000" }
        if $status == "200" { break }
        print $"  ⏳ Sync Gateway not responding \(status: ($status)\)"
        sleep 3sec
@@ -54,7 +60,9 @@ def couchbase_sbx_run [] {
 
    print "▶ Waiting for Sync Gateway bucket access..."
    loop {
-       let status = (curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:4985/_all_dbs -u Administrator:password | into string)
+       let status = try {
+           curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:4985/_all_dbs -u Administrator:password | into string
+       } catch { "000" }
        if $status == "200" { break }
        print $"  ⏳ Sync Gateway can't access bucket yet \(status: ($status)\)"
        sleep 3sec
@@ -63,7 +71,9 @@ def couchbase_sbx_run [] {
 
    print "▶ Waiting for N1QL query service..."
    loop {
-       let result = (curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8093/query/service -u Administrator:password --data-urlencode 'statement=SELECT 1 FROM `mobile` LIMIT 1' | into string)
+       let result = try {
+           curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8093/query/service -u Administrator:password --data-urlencode 'statement=SELECT 1 FROM `mobile` LIMIT 1' | into string
+       } catch { "000" }
        if $result == "200" { break }
        print $"  ⏳ N1QL query service not ready \(status: ($result)\)"
        sleep 3sec
@@ -72,7 +82,9 @@ def couchbase_sbx_run [] {
 
    print "▶ Waiting for SG admin API readiness..."
    loop {
-       let result = (curl -s -o /dev/null -w '%{http_code}' -X PUT http://127.0.0.1:4985/readiness-probe-db/ -u Administrator:password -H 'Content-Type: application/json' -d '{"bucket":"mobile","num_index_replicas":0}' | into string)
+       let result = try {
+           curl -s -o /dev/null -w '%{http_code}' -X PUT http://127.0.0.1:4985/readiness-probe-db/ -u Administrator:password -H 'Content-Type: application/json' -d '{"bucket":"mobile","num_index_replicas":0}' | into string
+       } catch { "000" }
        if $result == "201" or $result == "412" or $result == "409" { break }
        print $"  ⏳ SG admin API not ready \(status: ($result)\)"
        sleep 3sec
