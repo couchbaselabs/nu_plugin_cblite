@@ -1199,6 +1199,8 @@ impl ReplicationOperations {
             collection_property_encryptor: None,
             #[cfg(not(feature = "enterprise"))]
             collection_property_decryptor: None,
+            #[cfg(not(feature = "enterprise"))]
+            field_encryption_key: None,
         })
     }
 
@@ -1251,6 +1253,8 @@ impl ReplicationOperations {
             collection_property_encryptor: None,
             #[cfg(not(feature = "enterprise"))]
             collection_property_decryptor: None,
+            #[cfg(not(feature = "enterprise"))]
+            field_encryption_key: None,
         }))
 
     }

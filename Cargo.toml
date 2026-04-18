@@ -54,10 +54,7 @@ base64 = "0.22"
 env_logger = "0.11.7"
 thiserror = "2.0.17"
 # Main dependency for Couchbase Lite - pinned to specific commit for reproducibility
-#couchbase_lite = { git = "https://github.com/doctolib/couchbase-lite-rust", rev = "392eea0", default-features = false }
-#couchbase_lite = { git = "https://github.com/doctolib/couchbase-lite-rust", default-features = false }
-#couchbase_lite = { git = "https://github.com/ldoguin/couchbase-lite-rust", default-features = false }
-couchbase_lite = { path = "../couchbase-lite-rust", default-features = false }
+couchbase_lite = { git = "https://github.com/ldoguin/couchbase-lite-rust", rev = "ac5902c", default-features = false }
 chrono = "0.4.42"
 
 # OpenAPI
@@ -73,9 +70,6 @@ crossterm = "0.29.0"
 tempfile = "3.8"
 
 [build-dependencies]
-# Build-time dependencies for native library handling
-cc = "1.0"
-pkg-config = "0.3"
 
 #[lib]
 #name = "nu_plugin_cbl"

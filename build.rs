@@ -1,138 +1,127 @@
 use std::env;
-use std::path::Path;
+use std::fs;
+use std::path::PathBuf;
+use std::process::Command;
 
 fn main() {
-    // Print cargo metadata for the couchbase-lite dependency
     println!("cargo:rerun-if-changed=Cargo.toml");
     println!("cargo:rerun-if-changed=build.rs");
 
-    #[cfg(all(feature = "community", feature = "enterprise"))]
-    compile_error!("Cannot specify both 'community' and 'enterprise' features");
+    let target_os = env::var("CARGO_CFG_TARGET_OS").unwrap_or_else(|_| "unknown".to_string());
 
-    // Link Couchbase Lite library using traditional library paths
-    link_couchbase_lite_library();
+    // Set RPATH so the deployed binary finds its bundled libraries relative to itself.
+    set_rpath(&target_os);
+
+    // Copy the CBL runtime library to target/<profile>/libs/ so it ships alongside the binary.
+    // The couchbase-lite-rust crate handles linking; we only need to stage the file for deployment.
+    if target_os == "linux" || target_os == "macos" {
+        copy_cbl_runtime(&target_os);
+    }
 }
 
-fn link_couchbase_lite_library() {
-    // Determine which edition to use based on features
-    let edition = if env::var("CARGO_FEATURE_ENTERPRISE").is_ok() {
-        "enterprise"
-    } else if env::var("CARGO_FEATURE_COMMUNITY").is_ok() {
-        "community"
-    } else {
-        println!("cargo:warning=No edition feature specified, defaulting to community");
-        "community"
+fn set_rpath(target_os: &str) {
+    match target_os {
+        "linux" => println!("cargo:rustc-link-arg=-Wl,-rpath,$ORIGIN/libs"),
+        "macos" => println!("cargo:rustc-link-arg=-Wl,-rpath,@executable_path/libs"),
+        _ => {}
+    }
+}
+
+fn copy_cbl_runtime(target_os: &str) {
+    let out_dir = PathBuf::from(env::var("OUT_DIR").unwrap());
+    // OUT_DIR = target/<profile>/build/<pkg>-<hash>/out — three parents up is <profile>/
+    let profile_dir = match out_dir
+        .parent()
+        .and_then(|p| p.parent())
+        .and_then(|p| p.parent())
+    {
+        Some(p) => p.to_owned(),
+        None => return,
     };
 
-    // Detect target OS and architecture
-    let target_os = env::var("CARGO_CFG_TARGET_OS").unwrap_or_else(|_| "unknown".to_string());
-    let target_arch = env::var("CARGO_CFG_TARGET_ARCH").unwrap_or_else(|_| "unknown".to_string());
-
-    println!("cargo:warning=Building for {} on {}", target_arch, target_os);
-
-    // Try pkg-config first for cross-platform library detection
-    if try_pkg_config(target_os.as_str(), edition) {
+    let libs_dir = profile_dir.join("libs");
+    if fs::create_dir_all(&libs_dir).is_err() {
         return;
     }
 
-    // Fallback to traditional library search paths
-    link_traditional_paths(target_os.as_str(), target_arch.as_str(), edition);
-}
+    let lib_glob = if target_os == "macos" { "libcblite.*.dylib" } else { "libcblite.so.3" };
 
-fn try_pkg_config(target_os: &str, edition: &str) -> bool {
-    // Try using pkg-config to find couchbase-lite
-    let pkg_name = match edition {
-        "enterprise" => "couchbase-lite-enterprise",
-        "community" => "couchbase-lite-community",
-        _ => "couchbase-lite-community",
-    };
-
-    match pkg_config::Config::new().probe(pkg_name) {
-        Ok(library) => {
-            println!("cargo:warning=Found {} via pkg-config", pkg_name);
-            // pkg-config handles the linking automatically
-            true
-        }
-        Err(_) => {
-            println!("cargo:warning={} not found via pkg-config, trying traditional paths", pkg_name);
-            false
-        }
+    // 1. Check couchbase-lite-rust's OUT_DIR (populated when the bundled Linux libs are present).
+    if let Some(path) = find_in_build_output(&profile_dir, lib_glob) {
+        copy_lib(&path, &libs_dir, lib_glob);
+        return;
     }
-}
 
-fn link_traditional_paths(target_os: &str, target_arch: &str, edition: &str) {
-    let search_paths = get_traditional_search_paths(target_os, target_arch, edition);
-    let lib_name = get_library_name(target_os);
-
-    // Add all traditional search paths
-    for path in search_paths {
-        if Path::new(&path).exists() {
-            println!("cargo:rustc-link-search=native={}", path);
+    // 2. Fall back to system-installed CBL (Linux: ldconfig, then find).
+    if target_os == "linux" {
+        if let Some(path) = find_via_ldconfig("libcblite.so.3") {
+            copy_lib(&path, &libs_dir, "libcblite.so.3");
+            return;
+        }
+        if let Some(path) = find_via_find("libcblite.so.3") {
+            copy_lib(&path, &libs_dir, "libcblite.so.3");
+            return;
         }
     }
 
-    // Link the library
-    println!("cargo:rustc-link-lib=dylib={}", lib_name);
-
-    println!("cargo:warning=Linked {} using traditional library paths for {} on {}",
-             lib_name, target_arch, target_os);
+    println!("cargo:warning=libcblite runtime library not found; binary may not run portably");
 }
 
-fn get_traditional_search_paths(target_os: &str, target_arch: &str, edition: &str) -> Vec<String> {
-    match target_os {
-        "linux" => vec![
-            "/usr/lib".to_string(),
-            "/usr/local/lib".to_string(),
-            "/usr/lib/x86_64-linux-gnu".to_string(),
-            "/usr/lib/aarch64-linux-gnu".to_string(),
-            "/usr/lib/arm-linux-gnueabihf".to_string(),
-            "/lib/x86_64-linux-gnu".to_string(),
-            "/lib/aarch64-linux-gnu".to_string(),
-            "/lib/arm-linux-gnueabihf".to_string(),
-        ],
-        "macos" => vec![
-            "/usr/lib".to_string(),
-            "/usr/local/lib".to_string(),
-            "/opt/homebrew/lib".to_string(), // Apple Silicon/Homebrew
-            "/opt/local/lib".to_string(),    // MacPorts
-        ],
-        "windows" => vec![
-            "C:\\Windows\\System32".to_string(),
-            "C:\\Windows\\SysWOW64".to_string(),
-            // Add Program Files paths where Couchbase Lite might be installed
-            format!("C:\\Program Files\\Couchbase Lite\\{} Edition", capitalize_first(edition)),
-            format!("C:\\Program Files (x86)\\Couchbase Lite\\{} Edition", capitalize_first(edition)),
-        ],
-        "freebsd" => vec![
-            "/usr/lib".to_string(),
-            "/usr/local/lib".to_string(),
-        ],
-        "openbsd" => vec![
-            "/usr/lib".to_string(),
-            "/usr/local/lib".to_string(),
-        ],
-        "netbsd" => vec![
-            "/usr/lib".to_string(),
-            "/usr/local/lib".to_string(),
-        ],
-        _ => vec![
-            "/usr/lib".to_string(),
-            "/usr/local/lib".to_string(),
-        ],
+/// Searches `target/<profile>/build/couchbase-lite-*/out/` for a file matching `name`.
+fn find_in_build_output(profile_dir: &PathBuf, name: &str) -> Option<PathBuf> {
+    let build_dir = profile_dir.join("build");
+    let entries = fs::read_dir(&build_dir).ok()?;
+    for entry in entries.flatten() {
+        if !entry
+            .file_name()
+            .to_string_lossy()
+            .starts_with("couchbase-lite-")
+        {
+            continue;
+        }
+        let candidate = entry.path().join("out").join(name);
+        if candidate.exists() {
+            return Some(candidate);
+        }
     }
+    None
 }
 
-fn get_library_name(target_os: &str) -> &'static str {
-    match target_os {
-        "windows" => "cblite",
-        _ => "cblite", // On Unix-like systems, the library is typically named libcblite.so
+/// Finds a shared library using `ldconfig -p`.
+fn find_via_ldconfig(soname: &str) -> Option<PathBuf> {
+    let output = Command::new("ldconfig").arg("-p").output().ok()?;
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    for line in stdout.lines() {
+        // Format: "  libcblite.so.3 (libc6,x86-64) => /usr/lib/x86_64-linux-gnu/libcblite.so.3"
+        if line.trim_start().starts_with(soname) {
+            if let Some(path) = line.split("=>").nth(1) {
+                return Some(PathBuf::from(path.trim()));
+            }
+        }
     }
+    None
 }
 
-fn capitalize_first(s: &str) -> String {
-    let mut c = s.chars();
-    match c.next() {
-        None => String::new(),
-        Some(f) => f.to_uppercase().collect::<String>() + c.as_str(),
+/// Finds a shared library using `find` across common system prefixes.
+fn find_via_find(name: &str) -> Option<PathBuf> {
+    let output = Command::new("find")
+        .args(["/usr", "/opt", "/lib", "-name", name, "-type", "f"])
+        .output()
+        .ok()?;
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    stdout
+        .lines()
+        .next()
+        .map(|l| PathBuf::from(l.trim()))
+        .filter(|p| p.exists())
+}
+
+fn copy_lib(src: &PathBuf, libs_dir: &PathBuf, dest_name: &str) {
+    let dest = libs_dir.join(dest_name);
+    if !dest.exists() {
+        match fs::copy(src, &dest) {
+            Ok(_) => println!("cargo:warning=Copied {} to libs/", dest_name),
+            Err(e) => println!("cargo:warning=Failed to copy {}: {}", dest_name, e),
+        }
     }
 }
