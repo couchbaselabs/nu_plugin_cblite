@@ -130,12 +130,20 @@ jobs:
 
       - name: Install Couchbase Lite Vector Search extension
         run: |
-          curl -sSL "https://packages.couchbase.com/releases/couchbase-lite-vector-search/$CBL_VS_VERSION/couchbase-lite-vector-search-$CBL_VS_VERSION-linux-x86_64.zip" \
-            -o /tmp/cbl-vector-search.zip || { echo "Vector search download failed (may not be available for CBL $CBL_VERSION), skipping"; exit 0; }
-          unzip -j /tmp/cbl-vector-search.zip 'lib/*' -d /tmp/cbl-vs-lib
-          sudo cp /tmp/cbl-vs-lib/CouchbaseLiteVectorSearch.so /usr/local/lib/ || true
-          sudo cp /tmp/cbl-vs-lib/libgomp.so.1 /tmp/cbl-vs-lib/libgomp.so.1.0.0 /usr/local/lib/ || true
-          sudo ldconfig
+          if curl -sSL "https://packages.couchbase.com/releases/couchbase-lite-vector-search/$CBL_VS_VERSION/couchbase-lite-vector-search-$CBL_VS_VERSION-linux-x86_64.zip" \
+            -o /tmp/cbl-vector-search.zip; then
+            unzip -j /tmp/cbl-vector-search.zip 'lib/*' -d /tmp/cbl-vs-lib
+            sudo cp /tmp/cbl-vs-lib/CouchbaseLiteVectorSearch.so /usr/local/lib/ || true
+            sudo cp /tmp/cbl-vs-lib/libgomp.so.1 /tmp/cbl-vs-lib/libgomp.so.1.0.0 /usr/local/lib/ || true
+            sudo ldconfig
+            if [ -f /usr/local/lib/CouchbaseLiteVectorSearch.so ]; then
+              echo "✅ Vector search extension installed"
+            else
+              echo "⚠️  Vector search .so not found after copy — vector index tests will be skipped"
+            fi
+          else
+            echo "⚠️  Vector search download failed (version $CBL_VS_VERSION may not be available for CBL $CBL_VERSION) — vector index tests will be skipped"
+          fi
 
       - name: Install Rust toolchain
         run: |
@@ -207,12 +215,20 @@ jobs:
 
       - name: Install Couchbase Lite Vector Search extension
         run: |
-          curl -sSL "https://packages.couchbase.com/releases/couchbase-lite-vector-search/$CBL_VS_VERSION/couchbase-lite-vector-search-$CBL_VS_VERSION-linux-x86_64.zip" \
-            -o /tmp/cbl-vector-search.zip || { echo "Vector search download failed (may not be available for CBL $CBL_VERSION), skipping"; exit 0; }
-          unzip -j /tmp/cbl-vector-search.zip 'lib/*' -d /tmp/cbl-vs-lib
-          sudo cp /tmp/cbl-vs-lib/CouchbaseLiteVectorSearch.so /usr/local/lib/ || true
-          sudo cp /tmp/cbl-vs-lib/libgomp.so.1 /tmp/cbl-vs-lib/libgomp.so.1.0.0 /usr/local/lib/ || true
-          sudo ldconfig
+          if curl -sSL "https://packages.couchbase.com/releases/couchbase-lite-vector-search/$CBL_VS_VERSION/couchbase-lite-vector-search-$CBL_VS_VERSION-linux-x86_64.zip" \
+            -o /tmp/cbl-vector-search.zip; then
+            unzip -j /tmp/cbl-vector-search.zip 'lib/*' -d /tmp/cbl-vs-lib
+            sudo cp /tmp/cbl-vs-lib/CouchbaseLiteVectorSearch.so /usr/local/lib/ || true
+            sudo cp /tmp/cbl-vs-lib/libgomp.so.1 /tmp/cbl-vs-lib/libgomp.so.1.0.0 /usr/local/lib/ || true
+            sudo ldconfig
+            if [ -f /usr/local/lib/CouchbaseLiteVectorSearch.so ]; then
+              echo "✅ Vector search extension installed"
+            else
+              echo "⚠️  Vector search .so not found after copy — vector index tests will be skipped"
+            fi
+          else
+            echo "⚠️  Vector search download failed (version $CBL_VS_VERSION may not be available for CBL $CBL_VERSION) — vector index tests will be skipped"
+          fi
 
       - name: Install Rust toolchain
         run: |
