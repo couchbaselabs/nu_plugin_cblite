@@ -106,7 +106,7 @@ def couchbase_sbx_stop [] {
 }
 
 def couchbase_sbx_is_running [] {
-    docker ps --format json | from json | get --optional Names | where { |x| $x | is-not-empty } |  where { |x|  "sbx" in $x } | is-not-empty
+    docker ps --format json | lines | each { from json } | get --optional Names | where { |x| $x | is-not-empty } | where { |x| "sbx" in $x } | is-not-empty
 }
 
 def couchbase_sbx_image_exist [] {

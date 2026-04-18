@@ -17,7 +17,7 @@ jobs:
   # ── Unit tests (cargo) ──────────────────────────────────────────────────────
   unit:
     name: Unit tests
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
 
@@ -46,7 +46,9 @@ jobs:
       - name: cargo test
         id: cargo-test
         continue-on-error: true
-        run: cargo test --verbose 2>&1 | tee /tmp/cargo-test.log
+        run: |
+          touch /tmp/cargo-test.log
+          cargo test --verbose 2>&1 | tee /tmp/cargo-test.log
 
       - name: Convert cargo output to CTRF
         if: always()
@@ -54,7 +56,10 @@ jobs:
           python3 - <<'EOF'
           import json, re, sys
 
-          log = open("/tmp/cargo-test.log").read()
+          try:
+              log = open("/tmp/cargo-test.log").read()
+          except FileNotFoundError:
+              log = ""
           tests = []
           for m in re.finditer(r"test (.+?) \.\.\. (ok|FAILED|ignored)", log):
               name, result = m.group(1), m.group(2)
