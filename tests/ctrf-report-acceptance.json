@@ -1,8 +1,8 @@
 {
   "reportFormat": "CTRF",
   "specVersion": "0.0.0",
-  "reportId": "bca73428-0267-4395-8b8f-69978066a22a",
-  "timestamp": "1776438509863232064",
+  "reportId": "ba4e4866-4b0c-4665-917e-756da56cea4a",
+  "timestamp": "1776596652731878385",
   "generatedBy": "nu_plugin_cblite integration tests",
   "results": {
     "tool": {
@@ -10,21 +10,21 @@
     },
     "summary": {
       "tests": 5,
-      "passed": 4,
-      "failed": 1,
+      "passed": 5,
+      "failed": 0,
       "pending": 0,
       "skipped": 0,
       "other": 0,
-      "start": 1776438506250831312,
-      "stop": 1776438509862869693
+      "start": 1776596649465875571,
+      "stop": 1776596652731533761
     },
     "tests": [
       {
         "name": "test_realtime_stream_document_events",
         "status": "passed",
-        "duration": 301208671,
-        "start": 1776438506250890909,
-        "stop": 1776438506552099580,
+        "duration": 299156077,
+        "start": 1776596649466171417,
+        "stop": 1776596649765327494,
         "suite": "acceptance",
         "type": "integration",
         "filepath": "tests/cblite_integration_test.nu",
@@ -41,9 +41,9 @@
       {
         "name": "test_realtime_stream_status_events",
         "status": "passed",
-        "duration": 205404312,
-        "start": 1776438506552312414,
-        "stop": 1776438506757716726,
+        "duration": 204650006,
+        "start": 1776596649765485569,
+        "stop": 1776596649970135575,
         "suite": "acceptance",
         "type": "integration",
         "filepath": "tests/cblite_integration_test.nu",
@@ -56,9 +56,9 @@
       {
         "name": "test_async_replication_no_poll_delay",
         "status": "passed",
-        "duration": 2927722503,
-        "start": 1776438506757855693,
-        "stop": 1776438509685578196,
+        "duration": 2615236511,
+        "start": 1776596649970279656,
+        "stop": 1776596652585516167,
         "suite": "acceptance",
         "type": "integration",
         "filepath": "tests/cblite_integration_test.nu",
@@ -73,18 +73,18 @@
           "Register database: Database 'memory' completed successfully",
           "Use database: Now using database 'memory'",
           "Insert timing test document: Document 'async_timing_doc' saved successfully",
-          "One-shot push replication: [Replication started for target: ws://127.0.0.1:4985/async_test, Direction: push, Collections: _default._default, Replication ID: ws:__127.0.0.1:4985_async_test-1776438509150]"
+          "One-shot push replication: [Replication started for target: ws://127.0.0.1:4985/async_test, Direction: push, Collections: _default._default, Replication ID: ws:__127.0.0.1:4985_async_test-1776596652046]"
         ],
         "stderr": [
-          "Create SG database async_test failed: Forbidden - insufficient permissions (status 403 Forbidden): Forbidden"
+          "Create SG database async_test failed: Request failed: error sending request for url (http://127.0.0.1:4985/async_test/)\n\nCaused by: client error (Connect)\n\nCaused by: tcp connect error\n\nCaused by: Connection refused (os error 111)"
         ]
       },
       {
         "name": "test_vector_index_create_and_query",
-        "status": "failed",
-        "duration": 141810200,
-        "start": 1776438509685754451,
-        "stop": 1776438509827564651,
+        "status": "passed",
+        "duration": 119667529,
+        "start": 1776596652585662887,
+        "stop": 1776596652705330416,
         "suite": "acceptance",
         "type": "integration",
         "filepath": "tests/cblite_integration_test.nu",
@@ -150,15 +150,15 @@
         ],
         "stderr": [
           "Create vector index embedding_idx failed: Failed to load vector search extension",
-          "Vector similarity query failed: Query creation failed"
+          "CouchbaseLiteVectorSearch extension not available — skipping vector index test"
         ]
       },
       {
         "name": "test_predictive_query",
         "status": "passed",
-        "duration": 35100730,
-        "start": 1776438509827672038,
-        "stop": 1776438509862772768,
+        "duration": 26003409,
+        "start": 1776596652705409427,
+        "stop": 1776596652731412836,
         "suite": "acceptance",
         "type": "integration",
         "filepath": "tests/cblite_integration_test.nu",

@@ -21,71 +21,92 @@ def couchbase_sbx_run [] {
      cbm/sandbox couchbase-server )
 
 
+   # Timeout (seconds) for each readiness loop — prevents infinite hangs in CI
+   let timeout_sec = 180
+
    print "▶ Creating mobile bucket..."
+   mut attempts = 0
    loop {
        let status = try {
-           ( curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:8091/pools/default/buckets -u Administrator:password 
-             -d name=mobile 
-             -d bucketType=couchbase 
-             -d ramQuotaMB=128 
+           ( curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:8091/pools/default/buckets -u Administrator:password
+             -d name=mobile
+             -d bucketType=couchbase
+             -d ramQuotaMB=128
              -d flushEnabled=1 | into string )
        } catch { "000" }
        if $status == "202" or $status == "409" { break }
+       $attempts = $attempts + 1
+       if $attempts >= ($timeout_sec / 3) { error make {msg: $"Timed out waiting for mobile bucket creation \(last status: ($status)\)"} }
        print $"  ⏳ Waiting for bucket creation \(status: ($status)\)"
        sleep 3sec
    }
    print "✅ mobile bucket created"
 
    print "▶ Waiting for bucket to become ready..."
+   $attempts = 0
    loop {
        let status = try {
            curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8091/pools/default/buckets/mobile -u Administrator:password | into string
        } catch { "000" }
        if $status == "200" { break }
+       $attempts = $attempts + 1
+       if $attempts >= ($timeout_sec / 3) { error make {msg: $"Timed out waiting for mobile bucket to be ready \(last status: ($status)\)"} }
        print $"  ⏳ Bucket not ready yet \(status: ($status)\)"
        sleep 3sec
    }
    print "✅ mobile bucket is ready"
 
    print "▶ Waiting for Sync Gateway ping..."
+   $attempts = 0
    loop {
        let status = try {
            curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:4985/_ping -u Administrator:password | into string
        } catch { "000" }
        if $status == "200" { break }
+       $attempts = $attempts + 1
+       if $attempts >= ($timeout_sec / 3) { error make {msg: $"Timed out waiting for Sync Gateway to respond \(last status: ($status)\)"} }
        print $"  ⏳ Sync Gateway not responding \(status: ($status)\)"
        sleep 3sec
    }
    print "✅ Sync Gateway is responding"
 
    print "▶ Waiting for Sync Gateway bucket access..."
+   $attempts = 0
    loop {
        let status = try {
            curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:4985/_all_dbs -u Administrator:password | into string
        } catch { "000" }
        if $status == "200" { break }
+       $attempts = $attempts + 1
+       if $attempts >= ($timeout_sec / 3) { error make {msg: $"Timed out waiting for Sync Gateway bucket access \(last status: ($status)\)"} }
        print $"  ⏳ Sync Gateway can't access bucket yet \(status: ($status)\)"
        sleep 3sec
    }
    print "✅ Sync Gateway bucket access OK"
 
    print "▶ Waiting for N1QL query service..."
+   $attempts = 0
    loop {
        let result = try {
            curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8093/query/service -u Administrator:password --data-urlencode 'statement=SELECT 1 FROM `mobile` LIMIT 1' | into string
        } catch { "000" }
        if $result == "200" { break }
+       $attempts = $attempts + 1
+       if $attempts >= ($timeout_sec / 3) { error make {msg: $"Timed out waiting for N1QL query service \(last status: ($result)\)"} }
        print $"  ⏳ N1QL query service not ready \(status: ($result)\)"
        sleep 3sec
    }
    print "✅ N1QL query service ready"
 
    print "▶ Waiting for SG admin API readiness..."
+   $attempts = 0
    loop {
        let result = try {
            curl -s -o /dev/null -w '%{http_code}' -X PUT http://127.0.0.1:4985/readiness-probe-db/ -u Administrator:password -H 'Content-Type: application/json' -d '{"bucket":"mobile","num_index_replicas":0}' | into string
        } catch { "000" }
        if $result == "201" or $result == "412" or $result == "409" { break }
+       $attempts = $attempts + 1
+       if $attempts >= ($timeout_sec / 3) { error make {msg: $"Timed out waiting for SG admin API \(last status: ($result)\)"} }
        print $"  ⏳ SG admin API not ready \(status: ($result)\)"
        sleep 3sec
    }
