@@ -389,11 +389,11 @@ def run_acceptance_tests [] {
     mut all_tests_passed = true
     mut test_results = []
 
-    let start_time = (date now | into int) / 1_000_000
+    let start_time = ((date now | into int) / 1_000_000 | into int)
     for t in $tests {
-        let test_start = (date now | into int) / 1_000_000
+        let test_start = ((date now | into int) / 1_000_000 | into int)
         let result = (do $t | into ok)
-        let test_end = (date now | into int) / 1_000_000
+        let test_end = ((date now | into int) / 1_000_000 | into int)
         let duration = ($test_end - $test_start)
         match $result {
             {ok: $test_result} => {
@@ -426,7 +426,7 @@ def run_acceptance_tests [] {
         }
     }
 
-    let stop_time = (date now | into int) / 1_000_000
+    let stop_time = ((date now | into int) / 1_000_000 | into int)
 
     print "\n================================================="
     if $all_tests_passed {
