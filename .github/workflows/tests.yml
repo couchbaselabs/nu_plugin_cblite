@@ -133,8 +133,13 @@ jobs:
           if curl -sSL "https://packages.couchbase.com/releases/couchbase-lite-vector-search/$CBL_VS_VERSION/couchbase-lite-vector-search-$CBL_VS_VERSION-linux-x86_64.zip" \
             -o /tmp/cbl-vector-search.zip; then
             unzip -j /tmp/cbl-vector-search.zip 'lib/*' -d /tmp/cbl-vs-lib
-            sudo cp /tmp/cbl-vs-lib/CouchbaseLiteVectorSearch.so /usr/local/lib/ || true
-            sudo cp /tmp/cbl-vs-lib/libgomp.so.1 /tmp/cbl-vs-lib/libgomp.so.1.0.0 /usr/local/lib/ || true
+            sudo cp /tmp/cbl-vs-lib/CouchbaseLiteVectorSearch.so /usr/local/lib/
+            # Copy the versioned OpenMP library and create the soname symlink properly
+            # (unzip -j flattens symlinks; recreating avoids the ldconfig "not a symbolic link" warning)
+            if [ -f /tmp/cbl-vs-lib/libgomp.so.1.0.0 ]; then
+              sudo cp /tmp/cbl-vs-lib/libgomp.so.1.0.0 /usr/local/lib/
+              sudo ln -sf libgomp.so.1.0.0 /usr/local/lib/libgomp.so.1
+            fi
             sudo ldconfig
             if [ -f /usr/local/lib/CouchbaseLiteVectorSearch.so ]; then
               echo "✅ Vector search extension installed"
@@ -218,8 +223,13 @@ jobs:
           if curl -sSL "https://packages.couchbase.com/releases/couchbase-lite-vector-search/$CBL_VS_VERSION/couchbase-lite-vector-search-$CBL_VS_VERSION-linux-x86_64.zip" \
             -o /tmp/cbl-vector-search.zip; then
             unzip -j /tmp/cbl-vector-search.zip 'lib/*' -d /tmp/cbl-vs-lib
-            sudo cp /tmp/cbl-vs-lib/CouchbaseLiteVectorSearch.so /usr/local/lib/ || true
-            sudo cp /tmp/cbl-vs-lib/libgomp.so.1 /tmp/cbl-vs-lib/libgomp.so.1.0.0 /usr/local/lib/ || true
+            sudo cp /tmp/cbl-vs-lib/CouchbaseLiteVectorSearch.so /usr/local/lib/
+            # Copy the versioned OpenMP library and create the soname symlink properly
+            # (unzip -j flattens symlinks; recreating avoids the ldconfig "not a symbolic link" warning)
+            if [ -f /tmp/cbl-vs-lib/libgomp.so.1.0.0 ]; then
+              sudo cp /tmp/cbl-vs-lib/libgomp.so.1.0.0 /usr/local/lib/
+              sudo ln -sf libgomp.so.1.0.0 /usr/local/lib/libgomp.so.1
+            fi
             sudo ldconfig
             if [ -f /usr/local/lib/CouchbaseLiteVectorSearch.so ]; then
               echo "✅ Vector search extension installed"
