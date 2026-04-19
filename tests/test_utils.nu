@@ -157,11 +157,11 @@ export def run_tests [
     mut all_tests_passed = true
     mut test_results = []
 
-    let start_time = (date now | into int)
+    let start_time = (date now | into int) / 1_000_000
     for t in $tests {
-        let test_start = (date now | into int)
+        let test_start = (date now | into int) / 1_000_000
         let result = (do $t | into ok)
-        let test_end = (date now | into int)
+        let test_end = (date now | into int) / 1_000_000
         let duration = ($test_end - $test_start)
         match $result {
             {ok: $test_result} => {
@@ -209,7 +209,7 @@ export def run_tests [
         }
     }
 
-    let stop_time = (date now | into int)
+    let stop_time = (date now | into int) / 1_000_000
 
     print "\n================================================="
     if $all_tests_passed {
