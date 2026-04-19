@@ -24,11 +24,11 @@ def couchbase_sbx_run [] {
    print "▶ Creating mobile bucket..."
    loop {
        let status = try {
-           curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:8091/pools/default/buckets -u Administrator:password \
-             -d name=mobile \
-             -d bucketType=couchbase \
-             -d ramQuotaMB=128 \
-             -d flushEnabled=1 | into string
+           ( curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:8091/pools/default/buckets -u Administrator:password 
+             -d name=mobile 
+             -d bucketType=couchbase 
+             -d ramQuotaMB=128 
+             -d flushEnabled=1 | into string )
        } catch { "000" }
        if $status == "202" or $status == "409" { break }
        print $"  ⏳ Waiting for bucket creation \(status: ($status)\)"
