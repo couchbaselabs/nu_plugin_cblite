@@ -1,8 +1,8 @@
 {
   "reportFormat": "CTRF",
   "specVersion": "0.0.0",
-  "reportId": "ba4e4866-4b0c-4665-917e-756da56cea4a",
-  "timestamp": "1776596652731878385",
+  "reportId": "d6cc0d03-492d-43de-a08d-e8dcff9b3804",
+  "timestamp": "1777474770372681276",
   "generatedBy": "nu_plugin_cblite integration tests",
   "results": {
     "tool": {
@@ -15,16 +15,16 @@
       "pending": 0,
       "skipped": 0,
       "other": 0,
-      "start": 1776596649465875571,
-      "stop": 1776596652731533761
+      "start": 1777474756640,
+      "stop": 1777474770367
     },
     "tests": [
       {
         "name": "test_realtime_stream_document_events",
         "status": "passed",
-        "duration": 299156077,
-        "start": 1776596649466171417,
-        "stop": 1776596649765327494,
+        "duration": 359,
+        "start": 1777474756641,
+        "stop": 1777474757000,
         "suite": "acceptance",
         "type": "integration",
         "filepath": "tests/cblite_integration_test.nu",
@@ -41,9 +41,9 @@
       {
         "name": "test_realtime_stream_status_events",
         "status": "passed",
-        "duration": 204650006,
-        "start": 1776596649765485569,
-        "stop": 1776596649970135575,
+        "duration": 214,
+        "start": 1777474757002,
+        "stop": 1777474757216,
         "suite": "acceptance",
         "type": "integration",
         "filepath": "tests/cblite_integration_test.nu",
@@ -56,9 +56,9 @@
       {
         "name": "test_async_replication_no_poll_delay",
         "status": "passed",
-        "duration": 2615236511,
-        "start": 1776596649970279656,
-        "stop": 1776596652585516167,
+        "duration": 12583,
+        "start": 1777474757218,
+        "stop": 1777474769801,
         "suite": "acceptance",
         "type": "integration",
         "filepath": "tests/cblite_integration_test.nu",
@@ -73,18 +73,16 @@
           "Register database: Database 'memory' completed successfully",
           "Use database: Now using database 'memory'",
           "Insert timing test document: Document 'async_timing_doc' saved successfully",
-          "One-shot push replication: [Replication started for target: ws://127.0.0.1:4985/async_test, Direction: push, Collections: _default._default, Replication ID: ws:__127.0.0.1:4985_async_test-1776596652046]"
-        ],
-        "stderr": [
-          "Create SG database async_test failed: Request failed: error sending request for url (http://127.0.0.1:4985/async_test/)\n\nCaused by: client error (Connect)\n\nCaused by: tcp connect error\n\nCaused by: Connection refused (os error 111)"
+          "Create SG database async_test: ",
+          "One-shot push replication: [Replication started for target: ws://127.0.0.1:4985/async_test, Direction: push, Collections: _default._default, Replication ID: ws:__127.0.0.1:4985_async_test-1777474768768]"
         ]
       },
       {
         "name": "test_vector_index_create_and_query",
         "status": "passed",
-        "duration": 119667529,
-        "start": 1776596652585662887,
-        "stop": 1776596652705330416,
+        "duration": 501,
+        "start": 1777474769803,
+        "stop": 1777474770304,
         "suite": "acceptance",
         "type": "integration",
         "filepath": "tests/cblite_integration_test.nu",
@@ -146,19 +144,17 @@
           "Insert vec_doc_47: Document 'vec_doc_47' saved successfully",
           "Insert vec_doc_48: Document 'vec_doc_48' saved successfully",
           "Insert vec_doc_49: Document 'vec_doc_49' saved successfully",
-          "Insert vec_doc_50: Document 'vec_doc_50' saved successfully"
-        ],
-        "stderr": [
-          "Create vector index embedding_idx failed: Failed to load vector search extension",
-          "CouchbaseLiteVectorSearch extension not available — skipping vector index test"
+          "Insert vec_doc_50: Document 'vec_doc_50' saved successfully",
+          "Create vector index embedding_idx: Vector index 'embedding_idx' completed successfully",
+          "Vector similarity query: No results"
         ]
       },
       {
         "name": "test_predictive_query",
         "status": "passed",
-        "duration": 26003409,
-        "start": 1776596652705409427,
-        "stop": 1776596652731412836,
+        "duration": 59,
+        "start": 1777474770306,
+        "stop": 1777474770365,
         "suite": "acceptance",
         "type": "integration",
         "filepath": "tests/cblite_integration_test.nu",
