@@ -1,6 +1,6 @@
 use std::env;
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 fn main() {
@@ -53,12 +53,12 @@ fn copy_cbl_runtime(target_os: &str) {
 
     // 2. Fall back to system-installed CBL (Linux: ldconfig, then find).
     if target_os == "linux" {
-        if let Some(path) = find_via_ldconfig("libcblite.so.3") {
-            copy_lib(&path, &libs_dir, "libcblite.so.3");
+        if let Some(path) = find_via_ldconfig("libcblite.so.4") {
+            copy_lib(&path, &libs_dir, "libcblite.so.4");
             return;
         }
-        if let Some(path) = find_via_find("libcblite.so.3") {
-            copy_lib(&path, &libs_dir, "libcblite.so.3");
+        if let Some(path) = find_via_find("libcblite.so.4") {
+            copy_lib(&path, &libs_dir, "libcblite.so.4");
             return;
         }
     }
@@ -68,7 +68,7 @@ fn copy_cbl_runtime(target_os: &str) {
 
 /// Searches `target/<profile>/build/couchbase_lite-*/out/` for the versioned CBL runtime
 /// (`libcblite.so.<major>` on Linux, `libcblite.<major>.dylib` on macOS).
-fn find_in_build_output(profile_dir: &PathBuf, target_os: &str) -> Option<PathBuf> {
+fn find_in_build_output(profile_dir: &Path, target_os: &str) -> Option<PathBuf> {
     let build_dir = profile_dir.join("build");
     for entry in fs::read_dir(&build_dir).ok()?.flatten() {
         let dir_name = entry.file_name().to_string_lossy().into_owned();
@@ -104,11 +104,11 @@ fn find_via_ldconfig(soname: &str) -> Option<PathBuf> {
     let output = Command::new("ldconfig").arg("-p").output().ok()?;
     let stdout = String::from_utf8_lossy(&output.stdout);
     for line in stdout.lines() {
-        // Format: "  libcblite.so.3 (libc6,x86-64) => /usr/lib/x86_64-linux-gnu/libcblite.so.3"
-        if line.trim_start().starts_with(soname) {
-            if let Some(path) = line.split("=>").nth(1) {
-                return Some(PathBuf::from(path.trim()));
-            }
+        // Format: "  libcblite.so.4 (libc6,x86-64) => /usr/lib/x86_64-linux-gnu/libcblite.so.4"
+        if line.trim_start().starts_with(soname)
+            && let Some(path) = line.split("=>").nth(1)
+        {
+            return Some(PathBuf::from(path.trim()));
         }
     }
     None
@@ -128,7 +128,7 @@ fn find_via_find(name: &str) -> Option<PathBuf> {
         .filter(|p| p.exists())
 }
 
-fn copy_lib(src: &PathBuf, libs_dir: &PathBuf, dest_name: &str) {
+fn copy_lib(src: &Path, libs_dir: &Path, dest_name: &str) {
     let dest = libs_dir.join(dest_name);
     if !dest.exists() {
         match fs::copy(src, &dest) {

@@ -29,7 +29,7 @@ build = "build.rs"
 # Metadata for better package management
 [package.metadata]
 maintainer = "ldoguin"
-native-dependencies = ["libcblite.so.3"]
+native-dependencies = ["libcblite.so.4"]
 
 [features]
 default = ["couchbase_lite/enterprise"]
@@ -54,7 +54,7 @@ base64 = "0.22"
 env_logger = "0.11.7"
 thiserror = "2.0.17"
 # Main dependency for Couchbase Lite - pinned to specific commit for reproducibility
-couchbase_lite = { git = "https://github.com/ldoguin/couchbase-lite-rust", rev = "cd60a60", default-features = false }
+couchbase_lite = { git = "https://github.com/ldoguin/couchbase-lite-rust", rev = "9c4da07", default-features = false }
 chrono = "0.4.42"
 
 # OpenAPI
@@ -79,6 +79,6 @@ tempfile = "3.8"
 name = "nu_plugin_cbl"
 path = "src/main.rs"
 
-# Note: libcblite.so.3 is embedded in the binary via build.rs
+# Note: libcblite.so.4 is embedded in the binary via build.rs
 # The shared library is copied from the couchbase-lite-rust dependency
 # to the output directory during build, making the binary self-contained
