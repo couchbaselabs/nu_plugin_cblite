@@ -44,7 +44,7 @@ fn copy_cbl_runtime(target_os: &str) {
         return;
     }
 
-    let lib_glob = if target_os == "macos" { "libcblite.*.dylib" } else { "libcblite.so.3" };
+    let lib_glob = if target_os == "macos" { "libcblite.*.dylib" } else { "libcblite.so.4" };
 
     // 1. Check couchbase-lite-rust's OUT_DIR (populated when the bundled Linux libs are present).
     if let Some(path) = find_in_build_output(&profile_dir, lib_glob) {
@@ -54,12 +54,12 @@ fn copy_cbl_runtime(target_os: &str) {
 
     // 2. Fall back to system-installed CBL (Linux: ldconfig, then find).
     if target_os == "linux" {
-        if let Some(path) = find_via_ldconfig("libcblite.so.3") {
-            copy_lib(&path, &libs_dir, "libcblite.so.3");
+        if let Some(path) = find_via_ldconfig("libcblite.so.4") {
+            copy_lib(&path, &libs_dir, "libcblite.so.4");
             return;
         }
-        if let Some(path) = find_via_find("libcblite.so.3") {
-            copy_lib(&path, &libs_dir, "libcblite.so.3");
+        if let Some(path) = find_via_find("libcblite.so.4") {
+            copy_lib(&path, &libs_dir, "libcblite.so.4");
             return;
         }
     }
@@ -72,11 +72,9 @@ fn find_in_build_output(profile_dir: &PathBuf, name: &str) -> Option<PathBuf> {
     let build_dir = profile_dir.join("build");
     let entries = fs::read_dir(&build_dir).ok()?;
     for entry in entries.flatten() {
-        if !entry
-            .file_name()
-            .to_string_lossy()
-            .starts_with("couchbase-lite-")
-        {
+        let file_name = entry.file_name();
+        let file_name = file_name.to_string_lossy();
+        if !file_name.starts_with("couchbase_lite-") && !file_name.starts_with("couchbase-lite-") {
             continue;
         }
         let candidate = entry.path().join("out").join(name);
@@ -92,7 +90,7 @@ fn find_via_ldconfig(soname: &str) -> Option<PathBuf> {
     let output = Command::new("ldconfig").arg("-p").output().ok()?;
     let stdout = String::from_utf8_lossy(&output.stdout);
     for line in stdout.lines() {
-        // Format: "  libcblite.so.3 (libc6,x86-64) => /usr/lib/x86_64-linux-gnu/libcblite.so.3"
+        // Format: "  libcblite.so.4 (libc6,x86-64) => /usr/lib/x86_64-linux-gnu/libcblite.so.4"
         if line.trim_start().starts_with(soname) {
             if let Some(path) = line.split("=>").nth(1) {
                 return Some(PathBuf::from(path.trim()));

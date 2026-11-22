@@ -66,7 +66,7 @@ plugin use cbl
 
 ### 1. Bundle Dependencies with Binary
 
-The plugin automatically bundles `libcblite.so.3` with the binary using relative rpath (`$ORIGIN/libs`) for maximum portability:
+The plugin automatically bundles `libcblite.so.4` with the binary using relative rpath (`$ORIGIN/libs`) for maximum portability:
 
 ```rust
 // In build.rs - production-ready library bundling

@@ -8,8 +8,8 @@ on:
 
 env:
   CARGO_TERM_COLOR: always
-  CBL_VERSION: "3.2.4"           # Must match the version in the couchbase-lite-rust crate (currently 3.2.4-1)
-  CBL_VS_VERSION: "1.0.0"  # Couchbase Lite Vector Search extension version
+  CBL_VERSION: "4.1.3"           # Must match the version in the couchbase-lite-rust crate (currently 4.1.3-0)
+  CBL_VS_VERSION: "2.0.0"  # Couchbase Lite Vector Search extension version
 
 jobs:
   test:
@@ -128,13 +128,13 @@ jobs:
     - name: Collect runtime libraries
       run: |
         mkdir -p target/release/libs
-        # build.rs copies libcblite.so.3 during the build via ldconfig/find.
+        # build.rs copies libcblite.so.4 during the build via ldconfig/find.
         # Explicit fallback here in case the binary was served from Cargo cache
         # and the build script did not re-run (fingerprint unchanged).
-        if [ ! -f target/release/libs/libcblite.so.3 ]; then
-          cblpath=$(ldconfig -p | awk '/libcblite\.so\.3 /{print $NF; exit}')
-          [ -n "$cblpath" ] && cp -L "$cblpath" target/release/libs/libcblite.so.3 \
-            && echo "Fallback: copied libcblite.so.3 from $cblpath"
+        if [ ! -f target/release/libs/libcblite.so.4 ]; then
+          cblpath=$(ldconfig -p | awk '/libcblite\.so\.4 /{print $NF; exit}')
+          [ -n "$cblpath" ] && cp -L "$cblpath" target/release/libs/libcblite.so.4 \
+            && echo "Fallback: copied libcblite.so.4 from $cblpath"
         fi
         # Add vector search extension (installed separately, not bundled in the crate).
         cp /usr/local/lib/CouchbaseLiteVectorSearch.so target/release/libs/ 2>/dev/null || true
@@ -229,9 +229,9 @@ jobs:
     - name: Collect runtime libraries
       run: |
         mkdir -p target/x86_64-unknown-linux-gnu/release/libs
-        if [ ! -f target/x86_64-unknown-linux-gnu/release/libs/libcblite.so.3 ]; then
-          cblpath=$(ldconfig -p | awk '/libcblite\.so\.3 /{print $NF; exit}')
-          [ -n "$cblpath" ] && cp -L "$cblpath" target/x86_64-unknown-linux-gnu/release/libs/libcblite.so.3
+        if [ ! -f target/x86_64-unknown-linux-gnu/release/libs/libcblite.so.4 ]; then
+          cblpath=$(ldconfig -p | awk '/libcblite\.so\.4 /{print $NF; exit}')
+          [ -n "$cblpath" ] && cp -L "$cblpath" target/x86_64-unknown-linux-gnu/release/libs/libcblite.so.4
         fi
         cp /usr/local/lib/CouchbaseLiteVectorSearch.so target/x86_64-unknown-linux-gnu/release/libs/ 2>/dev/null || true
         cp /usr/local/lib/libgomp.so.1 target/x86_64-unknown-linux-gnu/release/libs/ 2>/dev/null || true

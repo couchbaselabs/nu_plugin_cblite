@@ -5,13 +5,13 @@ set -euo pipefail
 # which is downloaded by the crate's build script into the cargo build output).
 cargo build --features enterprise
 
-# Install libcblite.so.3 to a system library path so the plugin binary can
+# Install libcblite.so.4 to a system library path so the plugin binary can
 # find it at runtime. The .so is placed in the build output directory by the
 # couchbase_lite build script; we locate it dynamically to handle any hash
 # changes in the output path.
-LIBCBLITE=$(find target/debug/build -name "libcblite.so.3" | head -1)
+LIBCBLITE=$(find target/debug/build -name "libcblite.so.4" | head -1)
 if [ -z "$LIBCBLITE" ]; then
-  echo "ERROR: libcblite.so.3 not found in build output" >&2
+  echo "ERROR: libcblite.so.4 not found in build output" >&2
   exit 1
 fi
 sudo cp "$LIBCBLITE" /usr/local/lib/
