@@ -61,6 +61,11 @@ def couchbase_sbx_run [] {
    }
    print "✅ mobile bucket is ready"
 
+   # The 'mobile' SG database declares these collections; they must exist in the bucket first
+   for c in [notes conversations] {
+       curl -s -o /dev/null -X POST http://127.0.0.1:8091/pools/default/buckets/mobile/scopes/_default/collections -u Administrator:password -d $"name=($c)"
+   }
+
    print "▶ Waiting for Sync Gateway ping..."
    $attempts = 0
    loop {
@@ -119,22 +124,34 @@ def couchbase_sbx_run [] {
    curl -s -o /dev/null -X DELETE http://127.0.0.1:4985/readiness-probe-db/ -u Administrator:password
 
    # Create the shared 'mobile' SG database used by acceptance tests with proper collection declarations
-   curl -s -o /dev/null -X PUT http://127.0.0.1:4985/mobile/ -u Administrator:password -H 'Content-Type: application/json' -d '{
+   # Retried because newly created collections can take a few seconds to become visible to SG
+   $attempts = 0
+   loop {
+       let result = try {
+           curl -s -o /dev/null -w '%{http_code}' -X PUT http://127.0.0.1:4985/mobile/ -u Administrator:password -H 'Content-Type: application/json' -d '{
      "bucket": "mobile",
      "num_index_replicas": 0,
      "scopes": {
        "_default": {
          "collections": {
-           "_default": {},
+           "_default": {
+             "sync": "function(doc, oldDoc) { if(doc.user_id) { channel(doc.user_id); requireUser(doc.user_id); requireAccess(doc.user_id); } }"
+           },
            "notes": {},
            "conversations": {}
          }
        }
      },
-     "sync": "function(doc, oldDoc) { if(doc.user_id) { channel(doc.user_id); requireUser(doc.user_id); requireAccess(doc.user_id); } }",
      "import_docs": true,
      "enable_shared_bucket_access": true
-   }'
+   }' | into string
+       } catch { "000" }
+       if $result == "201" or $result == "412" { break }
+       $attempts = $attempts + 1
+       if $attempts >= ($timeout_sec / 3) { error make {msg: $"Timed out creating SG mobile database \(last status: ($result)\)"} }
+       print $"  ⏳ SG mobile database not created yet \(status: ($result)\)"
+       sleep 3sec
+   }
    # Create a replication user on the public port (admin credentials don't work on port 4984)
    curl -s -o /dev/null -X PUT http://127.0.0.1:4985/mobile/_user/testuser -u Administrator:password -H 'Content-Type: application/json' -d '{"password":"testpass","admin_channels":["*"]}'
 }
