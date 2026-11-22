@@ -1,8 +1,8 @@
 {
   "reportFormat": "CTRF",
   "specVersion": "0.0.0",
-  "reportId": "d6cc0d03-492d-43de-a08d-e8dcff9b3804",
-  "timestamp": "1777474770372681276",
+  "reportId": "f66a976f-4310-4b23-8d59-93546e89db41",
+  "timestamp": "1795378221725319732",
   "generatedBy": "nu_plugin_cblite integration tests",
   "results": {
     "tool": {
@@ -15,16 +15,16 @@
       "pending": 0,
       "skipped": 0,
       "other": 0,
-      "start": 1777474756640,
-      "stop": 1777474770367
+      "start": 1795378215643,
+      "stop": 1795378221721
     },
     "tests": [
       {
         "name": "test_realtime_stream_document_events",
         "status": "passed",
-        "duration": 359,
-        "start": 1777474756641,
-        "stop": 1777474757000,
+        "duration": 251,
+        "start": 1795378215643,
+        "stop": 1795378215894,
         "suite": "acceptance",
         "type": "integration",
         "filepath": "tests/cblite_integration_test.nu",
@@ -41,9 +41,9 @@
       {
         "name": "test_realtime_stream_status_events",
         "status": "passed",
-        "duration": 214,
-        "start": 1777474757002,
-        "stop": 1777474757216,
+        "duration": 209,
+        "start": 1795378215895,
+        "stop": 1795378216104,
         "suite": "acceptance",
         "type": "integration",
         "filepath": "tests/cblite_integration_test.nu",
@@ -56,9 +56,9 @@
       {
         "name": "test_async_replication_no_poll_delay",
         "status": "passed",
-        "duration": 12583,
-        "start": 1777474757218,
-        "stop": 1777474769801,
+        "duration": 5377,
+        "start": 1795378216105,
+        "stop": 1795378221482,
         "suite": "acceptance",
         "type": "integration",
         "filepath": "tests/cblite_integration_test.nu",
@@ -74,15 +74,15 @@
           "Use database: Now using database 'memory'",
           "Insert timing test document: Document 'async_timing_doc' saved successfully",
           "Create SG database async_test: ",
-          "One-shot push replication: [Replication started for target: ws://127.0.0.1:4985/async_test, Direction: push, Collections: _default._default, Replication ID: ws:__127.0.0.1:4985_async_test-1777474768768]"
+          "One-shot push replication: [Replication started for target: ws://127.0.0.1:4985/async_test, Direction: push, Collections: _default._default, Replication ID: ws:__127.0.0.1:4985_async_test-1795378220867]"
         ]
       },
       {
         "name": "test_vector_index_create_and_query",
         "status": "passed",
-        "duration": 501,
-        "start": 1777474769803,
-        "stop": 1777474770304,
+        "duration": 209,
+        "start": 1795378221483,
+        "stop": 1795378221692,
         "suite": "acceptance",
         "type": "integration",
         "filepath": "tests/cblite_integration_test.nu",
@@ -152,9 +152,9 @@
       {
         "name": "test_predictive_query",
         "status": "passed",
-        "duration": 59,
-        "start": 1777474770306,
-        "stop": 1777474770365,
+        "duration": 26,
+        "start": 1795378221694,
+        "stop": 1795378221720,
         "suite": "acceptance",
         "type": "integration",
         "filepath": "tests/cblite_integration_test.nu",

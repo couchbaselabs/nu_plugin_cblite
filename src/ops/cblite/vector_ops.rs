@@ -521,7 +521,7 @@ fn get_database_scope_collection(
 }
 
 fn parse_metric(metric: Option<&str>, span: Span) -> Result<DistanceMetric, LabeledError> {
-    match metric.unwrap_or("euclidean") {
+    match metric.unwrap_or("euclidean_squared") {
         "euclidean" => Ok(DistanceMetric::Euclidean),
         "euclidean_squared" | "euclidean-squared" => Ok(DistanceMetric::EuclideanSquared),
         "cosine" => Ok(DistanceMetric::Cosine),

@@ -27,6 +27,11 @@ def couchbase_sbx_run [] {
    print "▶ Creating mobile bucket..."
    mut attempts = 0
    loop {
+       # sg.sh may already have created the bucket during container startup
+       let existing = try {
+           curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8091/pools/default/buckets/mobile -u Administrator:password | into string
+       } catch { "000" }
+       if $existing == "200" { break }
        let status = try {
            ( curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:8091/pools/default/buckets -u Administrator:password
              -d name=mobile
