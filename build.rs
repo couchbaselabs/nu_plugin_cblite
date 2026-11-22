@@ -1,6 +1,6 @@
 use std::env;
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 fn main() {
@@ -44,11 +44,10 @@ fn copy_cbl_runtime(target_os: &str) {
         return;
     }
 
-    let lib_glob = if target_os == "macos" { "libcblite.*.dylib" } else { "libcblite.so.4" };
-
-    // 1. Check couchbase-lite-rust's OUT_DIR (populated when the bundled Linux libs are present).
-    if let Some(path) = find_in_build_output(&profile_dir, lib_glob) {
-        copy_lib(&path, &libs_dir, lib_glob);
+    // 1. Check couchbase-lite-rust's OUT_DIR (populated when the bundled libs are present).
+    if let Some(path) = find_in_build_output(&profile_dir, target_os) {
+        let name = path.file_name().unwrap().to_string_lossy().into_owned();
+        copy_lib(&path, &libs_dir, &name);
         return;
     }
 
@@ -67,22 +66,37 @@ fn copy_cbl_runtime(target_os: &str) {
     println!("cargo:warning=libcblite runtime library not found; binary may not run portably");
 }
 
-/// Searches `target/<profile>/build/couchbase-lite-*/out/` for a file matching `name`.
-fn find_in_build_output(profile_dir: &PathBuf, name: &str) -> Option<PathBuf> {
+/// Searches `target/<profile>/build/couchbase_lite-*/out/` for the versioned CBL runtime
+/// (`libcblite.so.<major>` on Linux, `libcblite.<major>.dylib` on macOS).
+fn find_in_build_output(profile_dir: &Path, target_os: &str) -> Option<PathBuf> {
     let build_dir = profile_dir.join("build");
-    let entries = fs::read_dir(&build_dir).ok()?;
-    for entry in entries.flatten() {
-        let file_name = entry.file_name();
-        let file_name = file_name.to_string_lossy();
-        if !file_name.starts_with("couchbase_lite-") && !file_name.starts_with("couchbase-lite-") {
+    for entry in fs::read_dir(&build_dir).ok()?.flatten() {
+        let dir_name = entry.file_name().to_string_lossy().into_owned();
+        if !dir_name.starts_with("couchbase_lite-") && !dir_name.starts_with("couchbase-lite-") {
             continue;
         }
-        let candidate = entry.path().join("out").join(name);
-        if candidate.exists() {
-            return Some(candidate);
+        let Ok(files) = fs::read_dir(entry.path().join("out")) else {
+            continue;
+        };
+        for file in files.flatten() {
+            let name = file.file_name().to_string_lossy().into_owned();
+            if is_versioned_cbl_lib(&name, target_os) {
+                return Some(file.path());
+            }
         }
     }
     None
+}
+
+fn is_versioned_cbl_lib(name: &str, target_os: &str) -> bool {
+    let is_major = |v: &str| !v.is_empty() && v.chars().all(|c| c.is_ascii_digit());
+    match target_os {
+        "macos" => name
+            .strip_prefix("libcblite.")
+            .and_then(|r| r.strip_suffix(".dylib"))
+            .is_some_and(is_major),
+        _ => name.strip_prefix("libcblite.so.").is_some_and(is_major),
+    }
 }
 
 /// Finds a shared library using `ldconfig -p`.
@@ -91,10 +105,10 @@ fn find_via_ldconfig(soname: &str) -> Option<PathBuf> {
     let stdout = String::from_utf8_lossy(&output.stdout);
     for line in stdout.lines() {
         // Format: "  libcblite.so.4 (libc6,x86-64) => /usr/lib/x86_64-linux-gnu/libcblite.so.4"
-        if line.trim_start().starts_with(soname) {
-            if let Some(path) = line.split("=>").nth(1) {
-                return Some(PathBuf::from(path.trim()));
-            }
+        if line.trim_start().starts_with(soname)
+            && let Some(path) = line.split("=>").nth(1)
+        {
+            return Some(PathBuf::from(path.trim()));
         }
     }
     None
@@ -114,7 +128,7 @@ fn find_via_find(name: &str) -> Option<PathBuf> {
         .filter(|p| p.exists())
 }
 
-fn copy_lib(src: &PathBuf, libs_dir: &PathBuf, dest_name: &str) {
+fn copy_lib(src: &Path, libs_dir: &Path, dest_name: &str) {
     let dest = libs_dir.join(dest_name);
     if !dest.exists() {
         match fs::copy(src, &dest) {
