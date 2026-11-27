@@ -39,9 +39,9 @@ tract-onnx = ["dep:tract-onnx"]
 [dependencies]
 dirs = "5.0.1"
 # Nushell dependencies - pinned to specific versions for stability
-nu-plugin = "0.111.0"
-nu-protocol = "0.111.0"
-nu-json = "0.111.0"
+nu-plugin = "0.117.0"
+nu-protocol = "0.117.0"
+nu-json = "0.117.0"
 log = { version = "0.4.22", features = ["max_level_trace"]}
 tract-onnx = { version = "0.21", optional = true }
 # Serialization dependencies

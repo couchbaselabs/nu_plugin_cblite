@@ -199,18 +199,19 @@ fn convert_string_to_value_strict(string_input: &str, span: Span) -> Result<Valu
 }
 
 fn json_parsing_error(string_input: &str, span: Span, label: String, label_span: Span) -> ShellError {
-    ShellError::GenericError {
-        error: "Error while parsing JSON text".into(),
-        msg: "error parsing JSON text".into(),
-        span: Some(span),
-        help: None,
-        inner: vec![ShellError::OutsideSpannedLabeledError {
+    ShellError::Generic(
+        nu_protocol::shell_error::generic::GenericError::new(
+            "Error while parsing JSON text",
+            "error parsing JSON text",
+            span,
+        )
+        .with_inner([ShellError::OutsideSpannedLabeledError {
             src: string_input.into(),
             error: "Error while parsing JSON text".into(),
             msg: label,
             span: label_span,
-        }],
-    }
+        }]),
+    )
 }
 
 /// Converts row and column in a String to a Span, assuming bytes (1-based rows)
