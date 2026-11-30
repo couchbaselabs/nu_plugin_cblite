@@ -49,9 +49,12 @@ impl BlobOperations {
                 .with_label(format!("Database error: {}", e), span))?;
 
         let props = document.properties();
-        let b = props.get(property.as_str()).as_blob();
+        let blob = props.get(property.as_str()).as_blob().ok_or_else(|| {
+            LabeledError::new("Not a blob")
+                .with_label(format!("Property '{}' of document '{}' is not a blob", property, document_id), span)
+        })?;
 
-        Ok(SuccessFormatter::simple(&format!("Blob info for document '{}' property '{}'\n '{}'", document_id, property, b.unwrap().properties()), span))
+        Ok(SuccessFormatter::simple(&format!("Blob info for document '{}' property '{}'\n '{}'", document_id, property, blob.properties()), span))
     }
 
     /// Create a blob from file content with optional database parameters
@@ -78,9 +81,12 @@ impl BlobOperations {
             Self::guess_content_type(&file_path)
         });
 
-        let mut b = Blob::new_from_data(&*content, content_type.as_str());
-
         let mut database = Self.open_database(context, db_name, db_path, encryption_key, span)?;
+
+        // The content is stored now; the document only references it.
+        let blob = database.create_blob(&content, content_type.as_str())
+            .map_err(|e| LabeledError::new("Failed to store blob")
+                .with_label(format!("{e}"), span))?;
 
         // Get scope and collection from parameters first, then context, then default
         let (scope_name, collection_name) = if let (None, None) = (scope.as_ref(), collection.as_ref()) {
@@ -101,24 +107,22 @@ impl BlobOperations {
             (scope_name, collection_name)
         };
 
-        let _result = database.in_transaction(|db| {
+        database.in_transaction(|db| {
             let scope_result = db.scope(scope_name.clone())?;
             let scope = scope_result.ok_or_else(|| couchbase_lite::Error::default())?;
 
             let collection_result = scope.collection(collection_name.clone())?;
             let mut collection = collection_result.ok_or_else(|| couchbase_lite::Error::default())?;
 
-            // Get the document first to check if it exists
-            let _document = collection.get_document(&document_id)?;
-
             let mut doc = collection.get_document(document_id.as_str())?;
-            doc.mutable_properties().at(property.as_str()).put_blob(&mut b);
-            collection.save_document_with_concurency_control(&mut doc, ConcurrencyControl::LastWriteWins);
-
-            Ok(format!("Blob saved to '{}' successfully", document_id))
-        });
+            doc.mutable_properties().at(property.as_str()).put_blob(&blob);
+            collection.save_document_with_concurency_control(&mut doc, ConcurrencyControl::LastWriteWins)
+        })
+        .map_err(|e| LabeledError::new("Failed to attach blob")
+            .with_label(format!("Document '{}': {}", document_id, e), span))?;
 
         let record: Vec<(String, nu_protocol::Value)> = vec![
+            ("digest".to_string(), nu_protocol::Value::string(blob.digest(), span)),
             ("content_type".to_string(), nu_protocol::Value::string(content_type, span)),
             ("size".to_string(), nu_protocol::Value::int(content.len() as i64, span)),
             ("file_path".to_string(), nu_protocol::Value::string(file_path.to_string_lossy().to_string(), span)),
@@ -182,24 +186,21 @@ impl BlobOperations {
             (scope_name, collection_name)
         };
 
-        let _result = database.in_transaction(|db| {
+        database.in_transaction(|db| {
             let scope_result = db.scope(scope_name.clone())?;
             let scope = scope_result.ok_or_else(|| couchbase_lite::Error::default())?;
 
             let collection_result = scope.collection(collection_name.clone())?;
             let mut collection = collection_result.ok_or_else(|| couchbase_lite::Error::default())?;
 
-            // Get the document first to check if it exists
-            let _document = collection.get_document(&document_id)?;
-
             let mut doc = collection.get_document(document_id.as_str())?;
             doc.mutable_properties().remove(property.as_str());
-            collection.save_document_with_concurency_control(&mut doc, ConcurrencyControl::LastWriteWins);
+            collection.save_document_with_concurency_control(&mut doc, ConcurrencyControl::LastWriteWins)
+        })
+        .map_err(|e| LabeledError::new("Failed to remove blob")
+            .with_label(format!("Document '{}': {}", document_id, e), span))?;
 
-            Ok(format!("Blob removed successfully from '{}'", document_id))
-        });
-
-        Ok(SuccessFormatter::simple(&format!("Blob removed successfully from '{}' property '{}' - not yet implemented", document_id, property), span))
+        Ok(SuccessFormatter::simple(&format!("Blob removed successfully from '{}' property '{}'", document_id, property), span))
     }
 
     // ── standalone blob ops ───────────────────────────────────────────────────
@@ -214,7 +215,7 @@ impl BlobOperations {
         encryption_key: Option<String>,
         span: Span,
     ) -> Result<PipelineData, LabeledError> {
-        let mut database = Self.open_database(context, db_name, db_path, encryption_key, span)?;
+        let database = Self.open_database(context, db_name, db_path, encryption_key, span)?;
 
         let path = PathBuf::from(&file_path);
         let content_type = Self::guess_content_type(&path);
@@ -222,12 +223,11 @@ impl BlobOperations {
             .map_err(|e| LabeledError::new("Failed to read file")
                 .with_label(format!("{e}"), span))?;
 
-        let mut blob = Blob::new_from_data(&data, &content_type);
-        let digest = blob.save_to_database(&mut database)
+        let blob = database.create_blob(&data, &content_type)
             .map_err(|e| LabeledError::new("Failed to save blob")
                 .with_label(format!("{e}"), span))?;
 
-        Ok(SuccessFormatter::simple(&digest, span))
+        Ok(SuccessFormatter::simple(blob.digest(), span))
     }
 
     /// Retrieve a standalone blob from the database by its SHA-1 digest string.
