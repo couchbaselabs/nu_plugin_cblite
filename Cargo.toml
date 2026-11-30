@@ -54,7 +54,7 @@ base64 = "0.22"
 env_logger = "0.11.7"
 thiserror = "2.0.17"
 # Main dependency for Couchbase Lite - pinned to specific commit for reproducibility
-couchbase_lite = { git = "https://github.com/ldoguin/couchbase-lite-rust", rev = "c391d37", default-features = false }
+couchbase_lite = { git = "https://github.com/ldoguin/couchbase-lite-rust", rev = "990737b", default-features = false }
 chrono = "0.4.42"
 
 # OpenAPI
