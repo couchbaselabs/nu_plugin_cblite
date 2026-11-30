@@ -128,6 +128,33 @@ impl CblContext {
         self.registered_databases.remove(name).is_some()
     }
 
+    /// Drops the plugin's handle on the active database (if any) and clears the active name,
+    /// returning the name that was active.
+    ///
+    /// Couchbase Lite only closes a database when its last handle goes away, refuses to delete one
+    /// that is still open, and Windows won't remove the files of an open database either. So the
+    /// plugin has to let go of it when it is closed or before the database is deleted; holding on
+    /// to it keeps the files open for as long as the plugin runs (and, on platforms that allow
+    /// deleting open files, leaves a handle on deleted files).
+    pub fn release_active_database(&mut self) -> Option<String> {
+        let name = self.active.lock().unwrap().take();
+        self.active_database.lock().unwrap().take();
+        name
+    }
+
+    /// Releases the active database if it is the database `name` stored in `directory`, so that it
+    /// can be deleted. Returns whether it was released.
+    pub fn release_database(&mut self, name: &str, directory: &Path) -> bool {
+        if self.active.lock().unwrap().as_deref() != Some(name) {
+            return false;
+        }
+        let same_place = self
+            .registered_databases
+            .get(name)
+            .map_or(true, |info| same_directory(Path::new(&info.path), directory));
+        same_place && self.release_active_database().is_some()
+    }
+
     pub fn use_database(&mut self, name: &str) -> Result<(), String> {
         if let Some(db_info) = self.registered_databases.get(name) {
             // Close current database if open
@@ -313,4 +340,103 @@ impl CblContext {
         }
     }
 
+}
+
+/// Whether two paths name the same directory (compared canonically when they exist).
+fn same_directory(a: &Path, b: &Path) -> bool {
+    match (a.canonicalize(), b.canonicalize()) {
+        (Ok(a), Ok(b)) => a == b,
+        _ => a == b,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::database_info::DatabaseInfo;
+
+    fn new_context() -> CblContext {
+        CblContext::new(
+            HashMap::new(),
+            HashMap::new(),
+            HashMap::new(),
+            Arc::new(Mutex::new(None)),
+            Arc::new(Mutex::new(None)),
+            Arc::new(Mutex::new(None)),
+            Arc::new(Mutex::new(false)),
+            None,
+            None,
+        )
+    }
+
+    /// A context with a database `name` registered in `dir` and made the active one, as
+    /// `cbm-env register` followed by `cbm-env use` does.
+    fn context_using(name: &str, dir: &Path) -> CblContext {
+        let mut context = new_context();
+        context.register_database(
+            name.to_string(),
+            DatabaseInfo::new(name.to_string(), dir.to_string_lossy().to_string(), None),
+        );
+        context.use_database(name).expect("use database");
+        context
+    }
+
+    // The plugin's `cbl db delete` used to remove the files while the active database was still
+    // open: Windows refuses ("file in use"), and elsewhere it leaves the plugin holding a handle
+    // on deleted files.
+    #[test]
+    fn an_active_database_must_be_released_before_it_can_be_deleted() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut context = context_using("mem", dir.path());
+        assert_eq!(context.get_active().as_deref(), Some("mem"));
+        assert!(Database::exists("mem", dir.path()));
+
+        // While the plugin holds it, the database can't be deleted (Windows can't remove the files)
+        if cfg!(windows) {
+            assert!(
+                Database::delete_file("mem", dir.path()).is_err(),
+                "an open database must not be deletable"
+            );
+        }
+
+        assert!(context.release_database("mem", dir.path()));
+        assert!(context.get_active().is_none());
+        assert!(context.get_active_database().is_none());
+
+        assert!(Database::delete_file("mem", dir.path()).is_ok());
+        assert!(!Database::exists("mem", dir.path()));
+    }
+
+    #[test]
+    fn release_database_only_releases_the_matching_active_database() {
+        let dir = tempfile::tempdir().unwrap();
+        let other_dir = tempfile::tempdir().unwrap();
+        let mut context = context_using("mem", dir.path());
+
+        // Another name, or the same name in another directory, is left alone
+        assert!(!context.release_database("other", dir.path()));
+        assert!(!context.release_database("mem", other_dir.path()));
+        assert_eq!(context.get_active().as_deref(), Some("mem"));
+        assert!(context.get_active_database().is_some());
+
+        assert!(context.release_database("mem", dir.path()));
+        // Nothing active any more: releasing again does nothing
+        assert!(!context.release_database("mem", dir.path()));
+        assert!(context.release_active_database().is_none());
+    }
+
+    #[test]
+    fn releasing_the_active_database_closes_it_when_nothing_else_holds_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut context = context_using("mem", dir.path());
+
+        // A command in flight holds its own handle (a clone): the database stays usable for it
+        let in_flight = context.get_active_database().expect("active database");
+        assert_eq!(context.release_active_database().as_deref(), Some("mem"));
+        assert!(in_flight.default_collection().is_ok());
+
+        // ...and deleting is only possible once that handle is gone as well
+        drop(in_flight);
+        assert!(Database::delete_file("mem", dir.path()).is_ok());
+    }
 }

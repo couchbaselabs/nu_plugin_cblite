@@ -150,24 +150,22 @@ impl DatabaseOperations {
     ) -> Result<PipelineData, LabeledError> {
         let directory = directory.unwrap_or_else(|| ".".to_string());
 
-        // For now, we'll use file system operations
-        let db_path = std::path::Path::new(&directory).join(format!("{}.cblite2", name));
-
-        if !db_path.exists() {
-            return Ok(nu_protocol::PipelineData::Value(
+        // Let Couchbase Lite delete it: unlike removing the folder, it refuses (instead of pulling
+        // the files from under a connection) when the database is still open somewhere.
+        match couchbase_lite::Database::delete_file(&name, &directory) {
+            Ok(true) => Ok(nu_protocol::PipelineData::Value(
+                nu_protocol::Value::string(format!("Database '{}' deleted", name), span),
+                None,
+            )),
+            Ok(false) => Ok(nu_protocol::PipelineData::Value(
                 nu_protocol::Value::string(format!("Database '{}' not found", name), span),
                 None,
-            ));
+            )),
+            Err(e) => Err(LabeledError::new("Failed to delete database").with_label(
+                format!("Delete error: {} (is the database still open?)", e),
+                span,
+            )),
         }
-
-        std::fs::remove_dir_all(&db_path)
-            .map_err(|e| LabeledError::new("Failed to delete database")
-                .with_label(format!("Delete error: {}", e), span))?;
-
-        Ok(nu_protocol::PipelineData::Value(
-            nu_protocol::Value::string(format!("Database '{}' deleted", name), span),
-            None,
-        ))
     }
 
 }

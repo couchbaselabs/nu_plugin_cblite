@@ -137,7 +137,7 @@ impl PluginCommand for CBLDatabaseDelete {
 
     fn run(
         &self,
-        _plugin: &Self::Plugin,
+        plugin: &Self::Plugin,
         engine: &EngineInterface,
         call: &EvaluatedCall,
         _input: PipelineData,
@@ -154,6 +154,10 @@ impl PluginCommand for CBLDatabaseDelete {
                 None,
             ));
         }
+
+        // If the plugin has this database open as its active one, let go of it first: an open
+        // database can't be deleted.
+        plugin.get_context_mut().release_database(&name, &db_path);
 
         let path_str = db_path.to_string_lossy().to_string();
         DatabaseOperations::delete_database(name, Some(path_str), call.head)

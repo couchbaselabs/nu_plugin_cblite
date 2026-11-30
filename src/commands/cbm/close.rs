@@ -28,8 +28,10 @@ impl PluginCommand for CBMClose {
             eprintln!("Warning: Failed to disable GC: {}", e);
         }
 
-        let context = plugin.get_context_mut();
+        let mut context = plugin.get_context_mut();
         context.set_initialized(false);
+        // Let go of the active database, so it isn't kept open (and undeletable) after closing
+        context.release_active_database();
         context.recover_prompt(engine, call.head);
 
         // Return success confirmation
