@@ -127,7 +127,14 @@ impl Plugin for CouchbaseLitePlugin {
         commands.extend(sg_admin_commands);
         commands.extend(sg_metric_commands);
 
+        // Every command runs from the directory the user is in
         commands
+            .into_iter()
+            .map(|c| {
+                Box::new(crate::paths::InUserDir(c))
+                    as Box<dyn nu_plugin::PluginCommand<Plugin = Self>>
+            })
+            .collect()
     }
 }
 

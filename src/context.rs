@@ -287,7 +287,9 @@ impl CblContext {
         self.active_sync.lock().unwrap().clone()
     }
 
-    pub fn register_database(&mut self, name: String, db_info: DatabaseInfo) {
+    pub fn register_database(&mut self, name: String, mut db_info: DatabaseInfo) {
+        // Registered for later: it must not depend on the directory the user is in then
+        db_info.path = crate::paths::absolute(&db_info.path);
         self.registered_databases.insert(name, db_info);
     }
 

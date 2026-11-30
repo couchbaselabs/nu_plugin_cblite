@@ -1090,9 +1090,9 @@ def test_vector_index [] {
         return {name: "test_vector_index", success: true, stdout: ["skipped: no vector search extension"], stderr: []}
     }
 
-    let dir = "./test_data_vector"
-    rm -rf $dir
-    mkdir $dir
+    # In the system's temp directory: after a lazy index update the library keeps the database's
+    # files open until the plugin exits, so on Windows they can't be deleted right away.
+    let dir = (mktemp -d -t cblite-vector.XXXXXX)
     let db = "vec_db"
 
     let commands = [
@@ -1150,7 +1150,7 @@ def test_vector_index [] {
 
     let result = exec_commands "test_vector_index" $commands
     cbm close
-    rm -rf $dir
+    try { rm -rf $dir } catch { null }
     $result
 }
 
