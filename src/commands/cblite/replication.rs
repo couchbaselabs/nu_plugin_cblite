@@ -31,6 +31,9 @@ impl PluginCommand for CblReplication {
             .named("pinned-cert", SyntaxShape::String, "Path to pinned server certificate file", None)
             .named("trusted-certs", SyntaxShape::String, "Comma-separated list of trusted root certificate file paths", None)
             .switch("accept-self-signed", "Accept self-signed certificates", None)
+            .named("client-cert", SyntaxShape::String, "Client certificate (PEM or DER file) to authenticate with; needs --client-key", None)
+            .named("client-key", SyntaxShape::String, "Private key of --client-cert", None)
+            .named("client-key-password", SyntaxShape::String, "Password of the client private key", None)
             .named("conflict-resolver", SyntaxShape::OneOf(vec![SyntaxShape::String, SyntaxShape::Closure(None)]), "How to resolve conflicts: local, remote, newest or delete (default: local)", None)
             .category(Category::Database)
     }
@@ -107,7 +110,8 @@ impl PluginCommand for CblReplication {
         replication_ops::ReplicationOperations::start_replication_with_params(
             &engine, &context, target_name, admin_target_name, direction, sync_database, heartbeat, auto_purge, continuous, collections_str,
             db_name, db_path, encryption_key, target_url, target_username, target_password,
-            pinned_cert, trusted_certs, accept_self_signed, conflict, call.head
+            pinned_cert, trusted_certs, accept_self_signed,
+            replication_ops::ClientCertFiles::from_call(engine, call)?, conflict, call.head
         )
     }
 }
@@ -273,6 +277,9 @@ impl PluginCommand for CblReplicationWatch {
             .named("target-password", SyntaxShape::String, "Sync Gateway password", None)
             .named("pinned-cert", SyntaxShape::String, "Path to pinned server certificate", None)
             .named("trusted-certs", SyntaxShape::String, "Comma-separated trusted root certificate paths", None)
+            .named("client-cert", SyntaxShape::String, "Client certificate (PEM or DER file) to authenticate with; needs --client-key", None)
+            .named("client-key", SyntaxShape::String, "Private key of --client-cert", None)
+            .named("client-key-password", SyntaxShape::String, "Password of the client private key", None)
             .named("conflict-resolver", SyntaxShape::OneOf(vec![SyntaxShape::String, SyntaxShape::Closure(None)]), "How to resolve conflicts: local, remote, newest or delete (default: local)", None)
             .switch("accept-self-signed", "Accept self-signed certificates", None)
             .input_output_types(vec![(Type::Nothing, Type::List(Box::new(Type::Any)))])
@@ -332,7 +339,8 @@ impl PluginCommand for CblReplicationWatch {
             heartbeat, auto_purge, continuous, collections_str,
             db_name, db_path, encryption_key,
             target_url, target_username, target_password,
-            pinned_cert, trusted_certs, accept_self_signed, conflict,
+            pinned_cert, trusted_certs, accept_self_signed,
+            replication_ops::ClientCertFiles::from_call(engine, call)?, conflict,
             call.head,
         )
     }
@@ -350,7 +358,8 @@ impl PluginCommand for CblReplicationListen {
     }
 
     fn signature(&self) -> Signature {
-        Signature::build(self.name())
+        crate::listener_security::add_flags(
+            Signature::build(self.name())
             .required("port", SyntaxShape::Int, "Port to listen on (0 = OS-assigned)")
             .required("collections", SyntaxShape::String, "Scope.collection pairs to expose (e.g. _default._default)")
             .named("network-interface", SyntaxShape::String, "Network interface or IP to bind to (default: all)", Some('i'))
@@ -360,7 +369,8 @@ impl PluginCommand for CblReplicationListen {
             .named("db-path", SyntaxShape::String, "Database path (uses context if not provided)", Some('p'))
             .named("encryption-key", SyntaxShape::String, "Database encryption key", Some('k'))
             .input_output_types(vec![(Type::Nothing, Type::List(Box::new(Type::Any)))])
-            .category(Category::Database)
+            .category(Category::Database),
+        )
     }
 
     fn description(&self) -> &str {
@@ -397,6 +407,7 @@ impl PluginCommand for CblReplicationListen {
         let db_name = call.get_flag::<String>("name")?;
         let db_path = call.get_flag::<String>("db-path")?;
         let encryption_key = call.get_flag::<String>("encryption-key")?;
+        let security = crate::listener_security::ListenerSecurityOptions::from_call(engine, call)?.build(call.head)?;
 
         let context = plugin.get_context();
 
@@ -411,6 +422,7 @@ impl PluginCommand for CblReplicationListen {
             db_name,
             db_path,
             encryption_key,
+            security,
             call.head,
         )
     }
@@ -428,7 +440,8 @@ impl PluginCommand for CblReplicationListenBg {
     }
 
     fn signature(&self) -> Signature {
-        Signature::build(self.name())
+        crate::listener_security::add_flags(
+            Signature::build(self.name())
             .required("port", SyntaxShape::Int, "Port to listen on (0 = OS-assigned)")
             .required("collections", SyntaxShape::String, "Scope.collection pairs to expose (e.g. _default._default)")
             .named("network-interface", SyntaxShape::String, "Network interface or IP to bind to (default: all)", Some('i'))
@@ -438,7 +451,8 @@ impl PluginCommand for CblReplicationListenBg {
             .named("db-path", SyntaxShape::String, "Database path (uses context if not provided)", Some('p'))
             .named("encryption-key", SyntaxShape::String, "Database encryption key", Some('k'))
             .input_output_types(vec![(Type::Nothing, Type::Any)])
-            .category(Category::Database)
+            .category(Category::Database),
+        )
     }
 
     fn description(&self) -> &str {
@@ -463,7 +477,7 @@ impl PluginCommand for CblReplicationListenBg {
     fn run(
         &self,
         plugin: &Self::Plugin,
-        _engine: &EngineInterface,
+        engine: &EngineInterface,
         call: &EvaluatedCall,
         _input: PipelineData,
     ) -> Result<PipelineData, LabeledError> {
@@ -475,6 +489,7 @@ impl PluginCommand for CblReplicationListenBg {
         let db_name = call.get_flag::<String>("name")?;
         let db_path = call.get_flag::<String>("db-path")?;
         let encryption_key = call.get_flag::<String>("encryption-key")?;
+        let security = crate::listener_security::ListenerSecurityOptions::from_call(engine, call)?.build(call.head)?;
 
         let context = plugin.get_context();
 
@@ -488,6 +503,7 @@ impl PluginCommand for CblReplicationListenBg {
             db_name,
             db_path,
             encryption_key,
+            security,
             call.head,
         )
     }

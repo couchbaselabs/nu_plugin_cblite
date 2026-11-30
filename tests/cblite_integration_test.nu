@@ -508,9 +508,12 @@ def test_p2p_listener [] {
     $collected_stderr = ($collected_stderr ++ $r_listen.stderr)
 
     # Extract listener ID from the success message: "Listener '<id>' started on port <n>"
+    # (the message goes on with how the listener is secured, and warns that this one is open)
     let listener_id = if $r_listen.success {
-        $r_listen.response | into string | parse "Listener '{id}' started on port {port}" | get id | first
+        $r_listen.response | into string | lines | first | parse "Listener '{id}' started on port {port}" | get id | first
     } else { "" }
+    let v_open_warning = assert_true (($r_listen.response | into string) | str contains "WARNING: this listener is open") "An unsecured listener warns that it is open"
+    $all_success = $all_success and $v_open_warning
 
     # Extract the bound port from listen list so we can build the peer URL.
     sleep 500ms
@@ -965,6 +968,110 @@ def test_conflict_resolver [] {
     rm -rf $dir
     $result
 }
+# Reads {id, port, message} from the output of `cbl listener start-bg`.
+def listener_info [output: any] {
+    let message = ($output | into string)
+    let first = ($message | lines | first | parse "Listener '{id}' started on port {port}" | first)
+    {id: $first.id, port: $first.port, message: $message}
+}
+
+def peer_has_hub_doc [dir: string, peer: string] {
+    (cbl doc exist hub_doc --database $peer --path $dir --scope _default --collection _default) == "true"
+}
+
+# Stops every running replication and listener, and releases the active database.
+def secure_cleanup [dir: string] {
+    let repls = (cbl replication list)
+    if ($repls | describe) =~ "table|list" { for r in ($repls | get id) { try { cbl replication stop $r } catch { null } } }
+    let listeners = (cbl listener list)
+    if ($listeners | describe) =~ "table|list" { for l in ($listeners | get id) { try { cbl listener stop $l } catch { null } } }
+    sleep 1sec
+    cbm close
+    rm -rf $dir
+}
+
+# Test 20: Secured P2P listener (TLS, passwords, client certificates)
+#
+# A hub listens with --tls and a password; a peer with the certificate pinned and the right
+# credentials gets the hub's document, peers with a wrong password or without the certificate
+# don't. With openssl around, a second listener asks for client certificates.
+def test_secure_listener [] {
+    print "\n🧪 20 Testing the secured P2P listener (TLS, password, client certificate)..."
+
+    let dir = "./test_data_secure"
+    rm -rf $dir
+    mkdir $dir
+    let hub_cert = $"($dir)/hub.pem"
+
+    let commands = [
+        {command: { cbm-env register cbl sec_hub $dir }, message: "Register the hub"},
+        {command: { cbm-env register cbl sec_p1 $dir }, message: "Register peer 1"},
+        {command: { cbm-env register cbl sec_p2 $dir }, message: "Register peer 2"},
+        {command: { cbm-env register cbl sec_p3 $dir }, message: "Register peer 3"},
+        {command: { cbm-env register cbl sec_p5 $dir }, message: "Register peer 5"},
+        {command: { cbm-env register cbl sec_p6 $dir }, message: "Register peer 6"},
+        {command: { cbl doc upsert hub_doc {id: "hub_doc", from: "hub"} -d sec_hub --path $dir -s _default -c _default }, message: "Seed the hub"},
+        {command: {
+            let bad = [
+                {|| cbl listener start-bg 0 "_default._default" --name sec_hub --db-path $dir --tls --tls-cert x.pem --tls-key k.pem },
+                {|| cbl listener start-bg 0 "_default._default" --name sec_hub --db-path $dir --tls-cert x.pem },
+                {|| cbl listener start-bg 0 "_default._default" --name sec_hub --db-path $dir --username u },
+                {|| cbl listener start-bg 0 "_default._default" --name sec_hub --db-path $dir --client-ca ca.pem },
+                {|| cbl listener start-bg 0 "_default._default" --name sec_hub --db-path $dir --tls-cn name },
+            ]
+            for attempt in $bad {
+                let failed = (try { do $attempt; false } catch { true })
+                expect_eq $failed true "a nonsense combination is rejected"
+            }
+            "nonsense combinations are rejected"
+        }, message: "Flag combinations that make no sense are rejected"},
+        {command: {
+            let hub = (listener_info (cbl listener start-bg 0 "_default._default" --name sec_hub --db-path $dir --tls --tls-cert-out $hub_cert --tls-cn 127.0.0.1 --username peer --password s3cret))
+            expect_eq ($hub.message | str contains "wss (TLS), authentication: password") true "the message says how it is secured"
+            expect_eq ($hub.message | str contains "WARNING") false "a secured listener has no warning"
+            expect_eq (open --raw $hub_cert | str contains "BEGIN CERTIFICATE") true "the certificate is written for clients"
+            let url = $"wss://127.0.0.1:($hub.port)/sec_hub"
+
+            # a peer that pins the certificate and knows the password gets the document
+            cbl replication both "" "_default._default" --target-url $url --continuous --name sec_p1 --db-path $dir --pinned-cert $hub_cert --target-username peer --target-password s3cret | ignore
+            let arrived = (wait_for_condition 20 { peer_has_hub_doc $dir sec_p1 })
+            expect_eq $arrived true "the peer with the certificate and password replicates"
+
+            # a wrong password, and a certificate that isn't pinned, get nothing
+            cbl replication both "" "_default._default" --target-url $url --continuous --name sec_p2 --db-path $dir --pinned-cert $hub_cert --target-username peer --target-password wrong | ignore
+            cbl replication both "" "_default._default" --target-url $url --continuous --name sec_p3 --db-path $dir --target-username peer --target-password s3cret | ignore
+            sleep 6sec
+            expect_eq (peer_has_hub_doc $dir sec_p2) false "a wrong password is refused"
+            expect_eq (peer_has_hub_doc $dir sec_p3) false "an unknown certificate is refused"
+            "the secured listener only serves the right peer"
+        }, message: "A TLS listener with a password serves only the right peer"},
+        {command: {
+            # A client certificate needs a certificate to make: skipped without openssl
+            if (which openssl | is-empty) { return "openssl not found: client certificate check skipped" }
+            let client_cert = $"($dir)/client.pem"
+            let client_key = $"($dir)/client.key"
+            ^openssl req -x509 -newkey rsa:2048 -nodes -keyout $client_key -out $client_cert -days 2 -subj "/CN=client1" | complete | ignore
+
+            let hub = (listener_info (cbl listener start-bg 0 "_default._default" --name sec_hub --db-path $dir --tls --tls-cert-out $hub_cert --tls-cn 127.0.0.1 --client-ca $client_cert))
+            expect_eq ($hub.message | str contains "authentication: client certificate") true "the message says client certificates are required"
+            let url = $"wss://127.0.0.1:($hub.port)/sec_hub"
+
+            cbl replication both "" "_default._default" --target-url $url --continuous --name sec_p5 --db-path $dir --pinned-cert $hub_cert --client-cert $client_cert --client-key $client_key | ignore
+            let arrived = (wait_for_condition 20 { peer_has_hub_doc $dir sec_p5 })
+            expect_eq $arrived true "a peer with the client certificate replicates"
+
+            cbl replication both "" "_default._default" --target-url $url --continuous --name sec_p6 --db-path $dir --pinned-cert $hub_cert | ignore
+            sleep 6sec
+            expect_eq (peer_has_hub_doc $dir sec_p6) false "a peer without a client certificate is refused"
+            "client certificates are required"
+        }, message: "A listener can require client certificates"},
+    ]
+
+    let result = exec_commands "test_secure_listener" $commands
+    secure_cleanup $dir
+    $result
+}
+
 let tests = [
     { test_plugin_initialization },
     { test_create_memory_database },
@@ -985,6 +1092,7 @@ let tests = [
     { test_field_encryption_key },
     { test_value_types },
     { test_conflict_resolver },
+    { test_secure_listener },
 ]
 
 # Main test execution function.

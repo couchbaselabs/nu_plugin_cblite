@@ -161,6 +161,50 @@ fn get_event_type_filter(
     Ok(event_type_filter)
 }
 
+/// The certificate and private key files a client presents to a listener that asks for client
+/// certificates (`cbl listener start --client-ca`).
+#[derive(Debug, Clone)]
+pub struct ClientCertFiles {
+    pub cert: String,
+    pub key: String,
+    pub key_password: Option<String>,
+}
+
+impl ClientCertFiles {
+    /// Reads `--client-cert`, `--client-key` and `--client-key-password`; they go together. The
+    /// file paths are resolved against the user's current directory.
+    pub fn from_call(engine: &EngineInterface, call: &EvaluatedCall) -> Result<Option<Self>, LabeledError> {
+        let resolve = |p: String| crate::paths::resolve_path(engine, &p);
+        let cert = call.get_flag::<String>("client-cert")?.map(resolve);
+        let key = call.get_flag::<String>("client-key")?.map(resolve);
+        let key_password = call.get_flag::<String>("client-key-password")?;
+        match (cert, key) {
+            (None, None) if key_password.is_none() => Ok(None),
+            (Some(cert), Some(key)) => Ok(Some(Self { cert, key, key_password })),
+            _ => Err(LabeledError::new("--client-cert and --client-key go together")
+                .with_label("give the client certificate and its private key", call.head)),
+        }
+    }
+
+    /// The authenticator that presents this certificate.
+    #[cfg(feature = "enterprise")]
+    fn authenticator(&self, span: Span) -> Result<couchbase_lite::Authenticator, LabeledError> {
+        let identity = crate::listener_security::load_identity(
+            &self.cert,
+            &self.key,
+            self.key_password.as_deref(),
+            span,
+        )?;
+        Ok(couchbase_lite::Authenticator::create_certificate(&identity))
+    }
+
+    #[cfg(not(feature = "enterprise"))]
+    fn authenticator(&self, span: Span) -> Result<couchbase_lite::Authenticator, LabeledError> {
+        Err(LabeledError::new("Client certificates need the enterprise edition")
+            .with_label("this build is the community edition", span))
+    }
+}
+
 /// Replication management operations
 pub struct ReplicationOperations;
 
@@ -187,6 +231,7 @@ impl ReplicationOperations {
         pinned_cert: Option<String>,
         trusted_certs: Option<Vec<String>>,
         accept_self_signed: bool,
+        client_cert: Option<ClientCertFiles>,
         conflict: Option<crate::conflict::ConflictChoice>,
         span: Span,
     ) -> Result<PipelineData, LabeledError> {
@@ -243,20 +288,31 @@ impl ReplicationOperations {
             let full_url = endpoint.url.clone().unwrap_or_else(|| url.clone());
 
             // Create authenticator from provided credentials or use anonymous
-            let auth = if let (Some(username), Some(password)) = (target_username, target_password) {
+            let auth = if let Some(files) = &client_cert {
+                if target_username.is_some() || target_password.is_some() {
+                    return Err(LabeledError::new("A client certificate and a password can't be combined")
+                        .with_label("authenticate with one or the other", span));
+                }
+                Some(files.authenticator(span)?)
+            } else if let (Some(username), Some(password)) = (target_username, target_password) {
                 Some(couchbase_lite::Authenticator::create_password(&username, &password))
             } else {
                 None // Anonymous authentication
             };
 
             // Load SSL certificates from parameters for URL-based replication
+            // (relative paths are relative to the directory the user is in)
             let pinned_cert_data = if let Some(cert_path) = pinned_cert {
-                Some(Self::load_certificate(&cert_path)?)
+                Some(Self::load_certificate(&crate::paths::resolve_path(engine, &cert_path))?)
             } else {
                 None
             };
 
             let trusted_certs_data = if let Some(cert_paths) = trusted_certs {
+                let cert_paths: Vec<String> = cert_paths
+                    .iter()
+                    .map(|p| crate::paths::resolve_path(engine, p))
+                    .collect();
                 let cert_data_list = Self::load_trusted_certificates(&cert_paths)?;
                 let total_size: usize = cert_data_list.iter().map(|cert| cert.len()).sum();
                 let mut combined_certs = Vec::with_capacity(total_size);
@@ -367,13 +423,18 @@ impl ReplicationOperations {
         // Load SSL certificates from parameters or config
         let (pinned_cert_data, trusted_certs_data, accept_self_signed_certs) = if pinned_cert.is_some() || trusted_certs.is_some() || accept_self_signed {
             // Use provided SSL parameters
+            // (relative paths are relative to the directory the user is in)
             let pinned_cert_data = if let Some(cert_path) = pinned_cert {
-                Some(Self::load_certificate(&cert_path)?)
+                Some(Self::load_certificate(&crate::paths::resolve_path(engine, &cert_path))?)
             } else {
                 None
             };
 
             let trusted_certs_data = if let Some(cert_paths) = trusted_certs {
+                let cert_paths: Vec<String> = cert_paths
+                    .iter()
+                    .map(|p| crate::paths::resolve_path(engine, p))
+                    .collect();
                 let cert_data_list = Self::load_trusted_certificates(&cert_paths)?;
                 let total_size: usize = cert_data_list.iter().map(|cert| cert.len()).sum();
                 let mut combined_certs = Vec::with_capacity(total_size);
@@ -451,6 +512,7 @@ impl ReplicationOperations {
         pinned_cert: Option<String>,
         trusted_certs: Option<Vec<String>>,
         accept_self_signed: bool,
+        client_cert: Option<ClientCertFiles>,
         conflict: Option<crate::conflict::ConflictChoice>,
         span: Span,
     ) -> Result<PipelineData, LabeledError> {
@@ -503,7 +565,13 @@ impl ReplicationOperations {
                 let endpoint = Self::create_endpoint(&url, sync_database.clone())
                     .map_err(|e| LabeledError::new(format!("Failed to create endpoint: {}", e)))?;
                 let url_str = endpoint.url.clone().unwrap_or_default();
-                let auth = if let (Some(u), Some(p)) = (target_username, target_password) {
+                let auth = if let Some(files) = &client_cert {
+                    if target_username.is_some() || target_password.is_some() {
+                        return Err(LabeledError::new("A client certificate and a password can't be combined")
+                            .with_label("authenticate with one or the other", span));
+                    }
+                    Some(files.authenticator(span)?)
+                } else if let (Some(u), Some(p)) = (target_username, target_password) {
                     Some(couchbase_lite::Authenticator::create_password(&u, &p))
                 } else { None };
                 (endpoint, url_str, auth, None, None, accept_self_signed)
@@ -1451,6 +1519,7 @@ impl ReplicationOperations {
         db_name: Option<String>,
         db_path: Option<String>,
         _encryption_key: Option<String>,
+        security: crate::listener_security::ListenerSecurity,
         span: Span,
     ) -> Result<PipelineData, LabeledError> {
         let database = if let (Some(name), Some(path)) = (db_name, db_path) {
@@ -1483,12 +1552,14 @@ impl ReplicationOperations {
             .map(|rc| rc.collection)
             .collect();
 
+        let (tls, authentication, warnings) =
+            (security.tls, security.authentication, security.warnings());
         let config = ListenerConfiguration {
             collections: raw_collections,
             port,
             network_interface,
-            tls_identity: None,
-            authenticator: None,
+            tls_identity: security.identity,
+            authenticator: security.authenticator,
             read_only,
             enable_delta_sync,
         };
@@ -1511,9 +1582,20 @@ impl ReplicationOperations {
                 "type" => Value::string("started", span),
                 "port" => Value::int(bound_port as i64, span),
                 "urls" => Value::list(url_vals, span),
+                "tls" => Value::bool(tls, span),
+                "authentication" => Value::string(authentication.name(), span),
             },
             span,
         ));
+        for warning in warnings {
+            let _ = event_tx.send(Value::record(
+                nu_protocol::record! {
+                    "type" => Value::string("warning", span),
+                    "message" => Value::string(warning, span),
+                },
+                span,
+            ));
+        }
 
         // Background thread: polls connection status and emits change events.
         // Exits when the channel receiver is dropped (stream ended / Ctrl+C).
@@ -1579,6 +1661,7 @@ impl ReplicationOperations {
         db_name: Option<String>,
         db_path: Option<String>,
         _encryption_key: Option<String>,
+        security: crate::listener_security::ListenerSecurity,
         span: Span,
     ) -> Result<PipelineData, LabeledError> {
         let database = if let (Some(name), Some(path)) = (db_name, db_path) {
@@ -1604,12 +1687,13 @@ impl ReplicationOperations {
         let raw_collections: Vec<couchbase_lite::collection::Collection> =
             collections.into_iter().map(|rc| rc.collection).collect();
 
+        let (summary, warnings) = (security.summary(), security.warnings());
         let config = ListenerConfiguration {
             collections: raw_collections,
             port,
             network_interface,
-            tls_identity: None,
-            authenticator: None,
+            tls_identity: security.identity,
+            authenticator: security.authenticator,
             read_only,
             enable_delta_sync,
         };
@@ -1658,10 +1742,14 @@ impl ReplicationOperations {
             registry.lock().unwrap().remove(&id_clone);
         });
 
-        Ok(SuccessFormatter::simple(
-            &format!("Listener '{}' started on port {}", id, bound_port),
-            span,
-        ))
+        // The first line stays "Listener '<id>' started on port <port>"; the rest says how it is
+        // secured, and warns about what isn't.
+        let mut message = format!("Listener '{}' started on port {}", id, bound_port);
+        message.push_str(&format!("\n{summary}"));
+        for warning in warnings {
+            message.push_str(&format!("\n{warning}"));
+        }
+        Ok(SuccessFormatter::simple(&message, span))
     }
 
     /// Stop a background listener by ID.
