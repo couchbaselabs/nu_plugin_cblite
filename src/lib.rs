@@ -7,6 +7,7 @@ pub mod active_replication;
 #[cfg(feature = "enterprise")]
 pub mod active_listener;
 mod ops;
+pub(crate) mod fleece_nu;
 
 use crate::commands::*;
 use crate::context::CblContext;

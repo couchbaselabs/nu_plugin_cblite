@@ -130,9 +130,7 @@ impl QueryOperations {
                 records.push(nu_protocol::Value::string(explain_result, span));
             } else {
                 // For regular queries, parse the JSON result and convert to Nushell value
-                let json_result = result.as_dict().to_json();
-                let parsed_json = crate::commands::utils::convert_string_to_value(&json_result, span)?;
-                records.push(parsed_json);
+                records.push(crate::fleece_nu::fleece_to_nu(result.as_dict().as_value(), span));
             }
         }
 

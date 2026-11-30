@@ -4,7 +4,6 @@
 //! operation modules to reduce code duplication and improve maintainability.
 
 use couchbase_lite::{Database, DatabaseConfiguration, EncryptionAlgorithm, EncryptionKey};
-use nu_plugin::EngineInterface;
 use nu_protocol::{LabeledError, PipelineData, Span, Value};
 use std::path::Path;
 use couchbase_lite::collection::Collection;
@@ -51,28 +50,6 @@ pub trait CollectionOperation: DatabaseOperation {
         let (scope_name, collection_name) = self.get_scope_collection(context)?;
 
         Ok((database, scope_name, collection_name))
-    }
-}
-
-/// Trait for operations that need to convert between Nushell and JSON values
-pub trait ValueConversion {
-    /// Convert a Nushell Value to JSON for document storage
-    fn value_to_json(&self, engine: &EngineInterface, value: &Value, span: Span) -> Result<serde_json::Value, LabeledError> {
-        let json_value = crate::commands::utils::value_to_json_value(engine, value, span, false);
-        let json_string = nu_json::to_string(&json_value)
-            .map_err(|e| LabeledError::new("Failed to convert data to JSON")
-                .with_label(format!("JSON conversion error: {}", e), span))?;
-
-        serde_json::from_str(&json_string)
-            .map_err(|e| LabeledError::new("Invalid JSON data")
-                .with_label(format!("JSON parse error: {}", e), span))
-    }
-
-    /// Convert JSON string to Nushell Value for results
-    fn json_to_value(&self, json: &str, span: Span) -> Result<Value, LabeledError> {
-        crate::commands::utils::convert_string_to_value(json, span)
-            .map_err(|e| LabeledError::new("Failed to convert JSON to Value")
-                .with_label(format!("JSON conversion error: {}", e), span))
     }
 }
 
@@ -248,5 +225,4 @@ impl SuccessFormatter {
 
 impl DatabaseOperation for crate::CouchbaseLitePlugin {}
 impl CollectionOperation for crate::CouchbaseLitePlugin {}
-impl ValueConversion for crate::CouchbaseLitePlugin {}
 impl DatabaseConnection for crate::CouchbaseLitePlugin {}

@@ -7,7 +7,7 @@ use nu_protocol::{
 #[cfg(feature = "enterprise")]
 use couchbase_lite::{
     register_predictive_model, unregister_predictive_model, PredictiveModel,
-    Dict, MutableDict, FleeceReference,
+    Dict, MutableDict,
 };
 
 // ── Fixed-score stub ──────────────────────────────────────────────────────────
@@ -50,23 +50,25 @@ impl PredictiveModel for OnnxModel {
     fn predict(&self, input: Dict) -> Option<MutableDict> {
         use tract_onnx::prelude::*;
 
-        // Extract the input vector from the Fleece dict via JSON
-        let json = input.to_json();
-        let parsed: serde_json::Value = serde_json::from_str(&json).ok()?;
-        let field = parsed.get(&self.input_name)?;
-
-        // Nu lists are stored in Fleece as JSON strings, not native arrays.
-        // Try native array first, then fall back to parsing the string value.
-        let floats: Vec<f32> = if let Some(arr) = field.as_array() {
-            arr.iter().filter_map(|v| v.as_f64().map(|f| f as f32)).collect()
-        } else if let Some(s) = field.as_str() {
-            let inner: serde_json::Value = serde_json::from_str(s).ok()?;
-            inner.as_array()?
+        // Extract the input vector straight from the Fleece dict.
+        // Lists are native arrays; documents written by older versions of the plugin stored them
+        // as JSON text, so fall back to parsing a string value.
+        let field = input.get(&self.input_name);
+        let floats: Vec<f32> = match field.get_type() {
+            couchbase_lite::ValueType::Array => field
+                .as_array()
                 .iter()
                 .filter_map(|v| v.as_f64().map(|f| f as f32))
-                .collect()
-        } else {
-            return None;
+                .collect(),
+            couchbase_lite::ValueType::String => {
+                let inner: serde_json::Value = serde_json::from_str(field.as_string()?).ok()?;
+                inner
+                    .as_array()?
+                    .iter()
+                    .filter_map(|v| v.as_f64().map(|f| f as f32))
+                    .collect()
+            }
+            _ => return None,
         };
 
         if floats.is_empty() {

@@ -774,6 +774,81 @@ def test_field_encryption_key [] {
     }
 }
 
+# Fails (so the surrounding exec_command reports the test as failed) unless the values are equal.
+def expect_eq [actual: any, expected: any, label: string] {
+    if $actual != $expected {
+        error make {msg: $"($label): expected ($expected | to nuon) but got ($actual | to nuon)"}
+    }
+}
+
+# Test 18: Values keep their types in documents
+#
+# Documents are converted Nushell <-> Fleece directly. Nested records and lists are stored as real
+# dicts and arrays (they used to be stored as strings of JSON text), so they read back as the same
+# Nushell values, can be queried by path, and binary data survives.
+def test_value_types [] {
+    print "\n🧪 18 Testing value types in documents..."
+
+    let doc = {
+        id: "typed_doc"
+        name: "typed"
+        age: 36
+        score: 3.1
+        active: true
+        missing: null
+        tags: ["a" "b" 3]
+        address: {city: "London" geo: [51.5 -0.12] extra: {deep: [1 [2 3]]}}
+        raw: 0x[00 ff fe 80 61 00]
+    }
+
+    # Clean up anything left by an aborted run
+    try { cbl doc remove typed_doc    -d $test_db_name -s rag -c documentation } catch { null }
+    try { cbl doc remove typed_import -d $test_db_name -s rag -c documentation } catch { null }
+
+    let commands = [
+        {command: { cbl doc insert typed_doc $doc -d $test_db_name -s rag -c documentation }, message: "Insert document with nested values"},
+        {command: {
+            let got = (cbl doc get typed_doc -d $test_db_name -s rag -c documentation)
+            expect_eq $got.age 36 "int"
+            expect_eq $got.score 3.1 "float"
+            expect_eq $got.active true "bool"
+            expect_eq $got.missing null "null"
+            expect_eq $got.tags ["a" "b" 3] "list stays a list"
+            expect_eq $got.address.city "London" "nested record"
+            expect_eq $got.address.geo [51.5 -0.12] "nested list of floats"
+            expect_eq $got.address.extra.deep [1 [2 3]] "deeply nested lists"
+            expect_eq $got.raw 0x[00 ff fe 80 61 00] "binary data"
+            "every value kept its type"
+        }, message: "Nested values read back with their types"},
+        {command: {
+            let row = (cbl query $"SELECT address.city AS city, tags[2] AS third, address.geo[0] AS lat FROM rag.documentation WHERE meta\(\).id = \"typed_doc\"" -d $test_db_name)
+            expect_eq $row.city "London" "query by nested path"
+            expect_eq $row.third 3 "query an array element"
+            expect_eq $row.lat 51.5 "query a nested array element"
+            "nested paths are queryable"
+        }, message: "Query nested paths"},
+        {command: { cbl doc upsert typed_doc {id: "typed_doc", tags: ["x"], address: {city: "Paris"}} -d $test_db_name -s rag -c documentation }, message: "Upsert replaces the nested values"},
+        {command: {
+            let got = (cbl doc get typed_doc -d $test_db_name -s rag -c documentation)
+            expect_eq $got.tags ["x"] "upserted list"
+            expect_eq $got.address {city: "Paris"} "upserted record"
+            expect_eq ($got | columns | sort) [address id tags] "upsert replaces all the properties"
+            "upsert replaced the document"
+        }, message: "Upserted document holds only the new values"},
+        {command: { [{id: "typed_import", list: [1 2 3], rec: {k: "v"}, bin: 0x[01 02]}] | cbl doc import -s rag -c documentation -d $test_db_name }, message: "Import records with nested values"},
+        {command: {
+            let got = (cbl doc get typed_import -d $test_db_name -s rag -c documentation)
+            expect_eq $got.list [1 2 3] "imported list"
+            expect_eq $got.rec {k: "v"} "imported record"
+            expect_eq $got.bin 0x[01 02] "imported binary"
+            "imported values kept their types"
+        }, message: "Imported nested values read back with their types"},
+        {command: { cbl doc remove typed_doc    -d $test_db_name -s rag -c documentation }, message: "Remove typed_doc"},
+        {command: { cbl doc remove typed_import -d $test_db_name -s rag -c documentation }, message: "Remove typed_import"},
+    ]
+
+    exec_commands "test_value_types" $commands
+}
 let tests = [
     { test_plugin_initialization },
     { test_create_memory_database },
@@ -792,6 +867,7 @@ let tests = [
     { test_p2p_listener },
     { test_standalone_blob },
     { test_field_encryption_key },
+    { test_value_types },
 ]
 
 # Main test execution function.

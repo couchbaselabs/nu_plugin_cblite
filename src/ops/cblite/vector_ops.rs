@@ -5,7 +5,7 @@
 //!   - `QueryIndex::begin_update` + `IndexUpdater` for lazy index population
 //!   - `APPROX_VECTOR_DISTANCE` N1QL for similarity search
 
-use couchbase_lite::{DistanceMetric, FleeceReference, IndexUpdater, VectorEncoding, VectorIndexConfiguration};
+use couchbase_lite::{DistanceMetric, IndexUpdater, VectorEncoding, VectorIndexConfiguration};
 use nu_protocol::{LabeledError, PipelineData, Span, Value};
 
 use crate::context::CblContext;
@@ -139,11 +139,7 @@ impl VectorOperations {
         let mut rows = Vec::with_capacity(count);
 
         for i in 0..count {
-            let fleece_val = updater.value(i);
-            // Convert via JSON — the same path used everywhere else in the plugin.
-            let json_str = fleece_val.to_json();
-            let nu_val = crate::commands::utils::convert_string_to_value(&json_str, span)
-                .unwrap_or_else(|_| Value::string(json_str, span));
+            let nu_val = crate::fleece_nu::fleece_to_nu(updater.value(i), span);
 
             let record = Value::record(
                 nu_protocol::Record::from_iter(vec![

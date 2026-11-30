@@ -5,8 +5,6 @@ use crate::ops::operations::{DatabaseConnection, SuccessFormatter};
 use couchbase_lite::index::FullTextIndexConfiguration;
 use nu_protocol::{LabeledError, PipelineData, Span, Value};
 
-use crate::commands::utils::convert_string_to_value;
-use couchbase_lite::FleeceReference;
 
 pub struct FtsIndexOperation;
 
@@ -264,12 +262,7 @@ impl FtsSearchOperation {
 
         let mut results = Vec::new();
         while let Some(result) = result_set.next_row() {
-            let fleece_ref = result.as_dict();
-            let json_str = fleece_ref.to_json();
-            match convert_string_to_value(&json_str, span) {
-                Ok(v) => results.push(v),
-                Err(_) => results.push(Value::string(json_str, span)),
-            }
+            results.push(crate::fleece_nu::fleece_to_nu(result.as_dict().as_value(), span));
         }
 
         if results.is_empty() {

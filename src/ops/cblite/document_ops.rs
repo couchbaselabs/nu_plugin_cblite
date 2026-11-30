@@ -90,90 +90,85 @@ pub struct DocumentOperations;
 impl DatabaseConnection for DocumentOperations {}
 impl DocumentOperations {
 
-    /// Set document properties from JSON value with optional field encryption
-    fn set_document_properties_with_encryption(
-        props: &mut couchbase_lite::MutableDict,
-        json_data: &serde_json::Value,
+    /// Convert a Nushell record to document properties, encrypting the given top-level fields.
+    ///
+    /// Values keep their types: nested records and lists become Fleece dicts and arrays.
+    fn build_document_properties(
+        data: &Value,
         encrypt_fields: &[String],
-    ) -> Result<(), LabeledError> {
-        match json_data {
-            serde_json::Value::Object(obj) => {
-                for (key, value) in obj {
-                    let final_value = if encrypt_fields.contains(&key) {
-                        // Encrypt this field
-                        Self::encrypt_field_value(value)?
-                    } else {
-                        value.clone()
-                    };
+        span: Span,
+    ) -> Result<couchbase_lite::MutableDict, LabeledError> {
+        let Value::Record { val: record, .. } = data else {
+            return Err(LabeledError::new("Document data must be an object")
+                .with_label(format!("Expected a record, got {}", data.get_type()), span));
+        };
 
-                    match &final_value {
-                        serde_json::Value::String(s) => {
-                            props.at(&key).put_string(s);
-                        }
-                        serde_json::Value::Number(n) => {
-                            if let Some(i) = n.as_i64() {
-                                props.at(&key).put_i64(i);
-                            } else if let Some(f) = n.as_f64() {
-                                props.at(&key).put_f64(f);
-                            }
-                        }
-                        serde_json::Value::Bool(b) => {
-                            props.at(&key).put_bool(b.clone());
-                        }
-                        _ => {
-                            // For other types, convert to string
-                            let value_str = final_value.to_string();
-                            props.at(&key).put_string(&value_str);
-                        }
-                    }
-                }
-                Ok(())
+        let mut props = couchbase_lite::MutableDict::new();
+        for (key, value) in record.iter() {
+            if encrypt_fields.contains(key) {
+                props.at(key).put_string(Self::encrypt_field_value(value, span)?);
+            } else {
+                crate::fleece_nu::nu_to_fleece(value, props.at(key), span).map_err(|e| {
+                    LabeledError::new("Failed to convert data")
+                        .with_label(format!("Field '{key}': {e}"), span)
+                })?;
             }
-            _ => Err(LabeledError::new("Document data must be an object")),
         }
+        Ok(props)
     }
 
     /// Encrypt a field value using a simple encryption scheme
-    fn encrypt_field_value(value: &serde_json::Value) -> Result<serde_json::Value, LabeledError> {
+    fn encrypt_field_value(value: &Value, span: Span) -> Result<String, LabeledError> {
         // For now, implement a simple base64 encoding as "encryption"
         // In a real implementation, you would use proper encryption algorithms
-        let value_str = value.to_string();
+        let mut scratch = couchbase_lite::MutableDict::new();
+        crate::fleece_nu::nu_to_fleece(value, scratch.at("value"), span).map_err(|e| {
+            LabeledError::new("Failed to convert data").with_label(format!("{e}"), span)
+        })?;
+        let value_str = scratch.get("value").to_json();
         let encoded = base64::Engine::encode(&base64::engine::general_purpose::STANDARD, value_str.as_bytes());
-        Ok(serde_json::Value::String(format!("encrypted:{}", encoded)))
+        Ok(format!("encrypted:{}", encoded))
     }
 
-    fn decrypt_document_fields(value: &mut serde_json::Value, decrypt_fields: &[String]) -> Result<(), LabeledError> {
+    fn decrypt_document_fields(value: Value, decrypt_fields: &[String]) -> Result<Value, LabeledError> {
         // For now, implement a simple base64 encoding as "encryption"
         // In a real implementation, you would use proper encryption algorithms
         match value {
-            serde_json::Value::Object(obj) => {
-                for (key, val) in obj.iter_mut() {
-                    if decrypt_fields.contains(&key) {
-                        if let serde_json::Value::String(s) = val {
-                            if let Some(stripped) = s.strip_prefix("encrypted:") {
-                                let decoded = base64::Engine::decode(&base64::engine::general_purpose::STANDARD, stripped.as_bytes())
-                                    .map_err(|e| LabeledError::new("Failed to decrypt document"))?;
-                                let decoded_string = String::from_utf8(decoded)
-                                    .map_err(|e| LabeledError::new("Failed to convert decrypted data to UTF-8 string"))?;
-                                *val = serde_json::Value::String(decoded_string);
-                            }
+            Value::Record { val, internal_span, .. } => {
+                let mut out = nu_protocol::Record::with_capacity(val.len());
+                for (key, item) in val.into_owned() {
+                    let item = if decrypt_fields.contains(&key) {
+                        match &item {
+                            Value::String { val: s, internal_span, .. } => match s.strip_prefix("encrypted:") {
+                                Some(stripped) => {
+                                    let decoded = base64::Engine::decode(&base64::engine::general_purpose::STANDARD, stripped.as_bytes())
+                                        .map_err(|_| LabeledError::new("Failed to decrypt document"))?;
+                                    let decoded_string = String::from_utf8(decoded)
+                                        .map_err(|_| LabeledError::new("Failed to convert decrypted data to UTF-8 string"))?;
+                                    Value::string(decoded_string, *internal_span)
+                                }
+                                None => item,
+                            },
+                            _ => item,
                         }
                     } else {
-                        // Recursively process nested objects
-                        Self::decrypt_document_fields(val, decrypt_fields)?;
-                    }
+                        // Recursively process nested records and lists
+                        Self::decrypt_document_fields(item, decrypt_fields)?
+                    };
+                    out.push(key, item);
                 }
+                Ok(Value::record(out, internal_span))
             }
-            serde_json::Value::Array(arr) => {
-                for item in arr.iter_mut() {
-                    Self::decrypt_document_fields(item, decrypt_fields)?;
-                }
+            Value::List { vals, internal_span, .. } => {
+                let items = vals
+                    .into_iter()
+                    .map(|item| Self::decrypt_document_fields(item, decrypt_fields))
+                    .collect::<Result<Vec<_>, _>>()?;
+                Ok(Value::list(items, internal_span))
             }
-            _ => {}
+            other => Ok(other),
         }
-        Ok(())
     }
-
     /// Build appropriate query string based on current context
     fn build_documents_query(context: &CblContext) -> String {
         if let Some(active_db_name) = &context.get_active() {
@@ -208,9 +203,7 @@ impl DocumentOperations {
         let mut records = Vec::new();
 
         while let Some(result) = result_set.next_row() {
-            let json_result = result.as_dict().to_json();
-            let parsed_json = crate::commands::utils::convert_string_to_value(&json_result, span)?;
-            records.push(parsed_json);
+            records.push(crate::fleece_nu::fleece_to_nu(result.as_dict().as_value(), span));
         }
 
         Ok(PipelineData::Value(Value::list(records, span), None))
@@ -252,7 +245,7 @@ impl DocumentOperations {
     pub fn insert_document_with_params(
         &self,
         context: &CblContext,
-        engine: &EngineInterface,
+        _engine: &EngineInterface,
         doc_id: String,
         data: Value,
         db_name: Option<String>,
@@ -294,30 +287,18 @@ impl DocumentOperations {
                 .with_label(format!("Document '{}' already exists in collection '{}'", doc_id, collection_name), span));
         }
 
-        // Convert Nushell Value to JSON
-        let json_value = crate::commands::utils::value_to_json_value(engine, &data, span, false)?;
-
-        let json_string = nu_json::to_string(&json_value)
-            .map_err(|e| LabeledError::new("Failed to convert data to JSON")
-                .with_label(format!("JSON conversion error: {}", e), span))?;
-
-        let json_data: serde_json::Value = serde_json::from_str(&json_string)
-            .map_err(|e| LabeledError::new("Invalid JSON data")
-                .with_label(format!("JSON parse error: {}", e), span))?;
+        // Convert the Nushell value to document properties (conversion errors are reported as such)
+        let props = Self::build_document_properties(&data, &encrypt_fields, span)?;
 
         // Use transaction to create the document
         let scope_name_clone = scope_name.clone();
         let collection_name_clone = collection_name.clone();
-        let encrypt_fields_clone = encrypt_fields.clone();
         let result = database.in_transaction(|db| {
             // Create document with specific ID
             let mut doc = Document::new_with_id(&doc_id);
 
             // Set document properties
-            let mut props = doc.mutable_properties();
-            if let Err(_e) = Self::set_document_properties_with_encryption(&mut props, &json_data, &encrypt_fields_clone) {
-                return Err(couchbase_lite::Error::default());
-            }
+            doc.set_properties(&props);
 
             let scope_result = db.scope(scope_name_clone.clone())?;
             let scope = scope_result.ok_or_else(|| couchbase_lite::Error::default())?;
@@ -372,22 +353,12 @@ impl DocumentOperations {
                 .with_label(format!("Database error: {}", e), span))?;
 
         // Convert document to Nushell Value
-        let doc_json = document.properties_as_json();
-        let mut json_value: serde_json::Value = serde_json::from_str(&doc_json)
-            .map_err(|e| LabeledError::new("Failed to parse document JSON")
-                .with_label(format!("JSON parse error: {}", e), span))?;
+        let mut nushell_value = crate::fleece_nu::fleece_to_nu(document.properties().as_value(), span);
 
         // Decrypt specified fields if needed
         if !decrypt_fields.is_empty() {
-            Self::decrypt_document_fields(&mut json_value, &decrypt_fields)?;
+            nushell_value = Self::decrypt_document_fields(nushell_value, &decrypt_fields)?;
         }
-
-        // Convert back to JSON string and then to Nushell Value
-        let modified_json = serde_json::to_string(&json_value)
-            .map_err(|e| LabeledError::new("Failed to serialize document JSON")
-                .with_label(format!("JSON serialization error: {}", e), span))?;
-
-        let nushell_value = crate::commands::utils::convert_string_to_value(&modified_json, span)?;
 
         Ok(PipelineData::Value(nushell_value, None))
     }
@@ -396,7 +367,7 @@ impl DocumentOperations {
     pub fn upsert_document_with_params(
         &self,
         context: &CblContext,
-        engine: &EngineInterface,
+        _engine: &EngineInterface,
         doc_id: String,
         data: Value,
         db_name: Option<String>,
@@ -409,16 +380,8 @@ impl DocumentOperations {
     ) -> Result<PipelineData, LabeledError> {
         let mut database = self.open_database(context, db_name, db_path, _encryption_key, span)?;
 
-        // Convert Nushell Value to JSON
-        let json_value = crate::commands::utils::value_to_json_value(engine, &data, span, false)
-            .map_err(|e| LabeledError::new("Failed to convert data to JSON")
-                .with_label(format!("JSON conversion error: {}", e), span))?;
-        let json_string = nu_json::to_string(&json_value)
-            .map_err(|e| LabeledError::new("Failed to convert data to JSON")
-                .with_label(format!("JSON conversion error: {}", e), span))?;
-        let json_data: serde_json::Value = serde_json::from_str(&json_string)
-            .map_err(|e| LabeledError::new("Invalid JSON data")
-                .with_label(format!("JSON parse error: {}", e), span))?;
+        // Convert the Nushell value to document properties (conversion errors are reported as such)
+        let props = Self::build_document_properties(&data, &encrypt_fields, span)?;
 
         // Get scope and collection from parameters first, then context, then default
         let (scope_name, collection_name) = {
@@ -439,16 +402,12 @@ impl DocumentOperations {
         // Use transaction to create/update the document
         let scope_name_clone = scope_name.clone();
         let collection_name_clone = collection_name.clone();
-        let encrypt_fields_clone = encrypt_fields.clone();
         let result = database.in_transaction(|db| {
             // Create document with specific ID
             let mut doc = Document::new_with_id(&doc_id);
 
             // Set document properties
-            let mut props = doc.mutable_properties();
-            if let Err(_e) = DocumentOperations::set_document_properties_with_encryption(&mut props, &json_data, &encrypt_fields_clone) {
-                return Err(couchbase_lite::Error::default());
-            }
+            doc.set_properties(&props);
 
             let scope_result = db.scope(scope_name_clone.clone())?;
             let scope = scope_result.ok_or_else(|| couchbase_lite::Error::default())?;
@@ -578,7 +537,7 @@ impl DocumentOperations {
     pub fn import_documents(
         &self,
         context: &CblContext,
-        engine: &EngineInterface,
+        _engine: &EngineInterface,
         input: PipelineData,
         id_column: String,
         db_name: Option<String>,
@@ -604,7 +563,6 @@ impl DocumentOperations {
                 Value::Record { val, .. } => {
                     // Extract document ID from the specified column
                     let mut doc_id = None;
-                    let mut content = serde_json::Map::new();
 
                     for (k, v) in val.iter() {
                         if k == &id_column {
@@ -619,26 +577,18 @@ impl DocumentOperations {
                             };
                         }
 
-                        // Convert Nushell value to JSON for content
-                        let nu_json_value = crate::commands::utils::value_to_json_value(engine, v, span, false)
-                            .map_err(|e| LabeledError::new("Failed to convert value to JSON")
-                                .with_label(format!("JSON conversion error at record {}: {}", index, e), span))?;
-
-                        // Convert nu_json::Value to serde_json::Value
-                        let json_string = nu_json::to_string(&nu_json_value)
-                            .map_err(|e| LabeledError::new("Failed to convert nu_json to string")
-                                .with_label(format!("JSON serialization error at record {}: {}", index, e), span))?;
-
-                        let serde_json_value: serde_json::Value = serde_json::from_str(&json_string)
-                            .map_err(|e| LabeledError::new("Failed to convert string to serde_json")
-                                .with_label(format!("JSON parse error at record {}: {}", index, e), span))?;
-
-                        content.insert(k.clone(), serde_json_value);
                     }
 
                     let doc_id = doc_id.ok_or_else(|| {
                         LabeledError::new("Missing document ID")
                             .with_label(format!("No '{}' column found in record at index {}", id_column, index), span)
+                    })?;
+
+                    // Convert the whole record to document properties up front, so a value that
+                    // can't be stored is reported with its record, not as a database error
+                    let content = crate::fleece_nu::record_to_dict(val, span).map_err(|e| {
+                        LabeledError::new("Failed to convert value")
+                            .with_label(format!("Conversion error at record {}: {}", index, e), span)
                     })?;
 
                     documents.push((doc_id, content));
@@ -693,36 +643,11 @@ impl DocumentOperations {
 
             // Import each document
             for (doc_id, content) in &documents {
-                let doc_id_clone = doc_id.clone();
-                let content_clone = content.clone();
-
                 // Create document with specific ID
-                let mut doc = Document::new_with_id(&doc_id_clone);
+                let mut doc = Document::new_with_id(doc_id);
 
                 // Set document properties
-                let mut props = doc.mutable_properties();
-                for (key, value) in content_clone.iter() {
-                    match value {
-                        serde_json::Value::String(s) => {
-                            props.at(key).put_string(s);
-                        }
-                        serde_json::Value::Number(n) => {
-                            if let Some(i) = n.as_i64() {
-                                props.at(key).put_i64(i);
-                            } else if let Some(f) = n.as_f64() {
-                                props.at(key).put_f64(f);
-                            }
-                        }
-                        serde_json::Value::Bool(b) => {
-                            props.at(key).put_bool(b.clone());
-                        }
-                        _ => {
-                            // For other types, convert to string
-                            let value_str = value.to_string();
-                            props.at(key).put_string(&value_str);
-                        }
-                    }
-                }
+                doc.set_properties(content);
 
                 collection.save_document_with_concurency_control(
                     &mut doc,
