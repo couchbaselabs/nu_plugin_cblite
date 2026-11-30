@@ -200,14 +200,14 @@ impl DocumentOperations {
             .map_err(|e| LabeledError::new("Query creation failed")
                 .with_label(format!("Query error: {}", e), span))?;
 
-        let result_set = query.execute()
+        let mut result_set = query.execute()
             .map_err(|e| LabeledError::new("Query execution failed")
                 .with_label(format!("Execution error: {}", e), span))?;
 
         // Process results
         let mut records = Vec::new();
 
-        for result in result_set {
+        while let Some(result) = result_set.next_row() {
             let json_result = result.as_dict().to_json();
             let parsed_json = crate::commands::utils::convert_string_to_value(&json_result, span)?;
             records.push(parsed_json);

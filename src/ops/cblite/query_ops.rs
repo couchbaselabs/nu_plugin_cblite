@@ -117,13 +117,13 @@ impl QueryOperations {
 
     /// Process query results into appropriate Nushell format
     fn process_query_results(
-        result_set: couchbase_lite::ResultSet,
+        mut result_set: couchbase_lite::ResultSet,
         explain: bool,
         span: Span,
     ) -> Result<PipelineData, LabeledError> {
         let mut records = Vec::new();
 
-        for result in result_set {
+        while let Some(result) = result_set.next_row() {
             if explain {
                 // For EXPLAIN queries, return the raw string
                 let explain_result = result.as_dict().to_json();

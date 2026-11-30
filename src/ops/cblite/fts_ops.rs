@@ -139,7 +139,7 @@ impl FtsIndexOperation {
             })?;
 
         let mut records = Vec::new();
-        for name_value in index_names {
+        for name_value in &index_names {
             let name = name_value.as_string().map(|s| s.to_string()).unwrap_or_default();
             let record = nu_protocol::Record::from_iter(vec![(
                 "name".to_string(),
@@ -257,13 +257,13 @@ impl FtsSearchOperation {
                         .with_label(format!("Query error: {}", e), span)
                 })?;
 
-        let result_set = query_obj.execute().map_err(|e| {
+        let mut result_set = query_obj.execute().map_err(|e| {
             LabeledError::new("FTS query execution failed")
                 .with_label(format!("Database error: {}", e), span)
         })?;
 
         let mut results = Vec::new();
-        for result in result_set {
+        while let Some(result) = result_set.next_row() {
             let fleece_ref = result.as_dict();
             let json_str = fleece_ref.to_json();
             match convert_string_to_value(&json_str, span) {

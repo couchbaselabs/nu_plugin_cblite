@@ -134,7 +134,7 @@ impl IndexOperations {
 
         // Convert to Nushell values
         let mut records = Vec::new();
-        for name_value in index_names {
+        for name_value in &index_names {
             let name = name_value.as_string().unwrap_or("unknown");
             let record: Vec<(String, nu_protocol::Value)> = vec![
                 ("name".to_string(), nu_protocol::Value::string(name, span)),
