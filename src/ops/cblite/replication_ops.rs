@@ -168,7 +168,7 @@ impl ReplicationOperations {
 
     /// Start replication with optional database parameters that take precedence over context
     pub fn start_replication_with_params(
-        _engine: &EngineInterface,
+        engine: &EngineInterface,
         context: &CblContext,
         target_name: Option<String>,
         admin_target_name: Option<String>,
@@ -187,11 +187,15 @@ impl ReplicationOperations {
         pinned_cert: Option<String>,
         trusted_certs: Option<Vec<String>>,
         accept_self_signed: bool,
-        conflict: Option<crate::conflict::ConflictStrategy>,
+        conflict: Option<crate::conflict::ConflictChoice>,
         span: Span,
     ) -> Result<PipelineData, LabeledError> {
         // Validate direction
         let direction = Self::validate_direction(&direction)?;
+        // This command returns while the replication goes on, so a closure couldn't be run
+        if let Some(choice) = &conflict {
+            choice.require_waiting("Use `cbl replication watch`, which stays running, to resolve conflicts with a closure", span)?;
+        }
 
         // Determine which database to use
         let database = if let (Some(name), Some(path)) = (db_name, db_path) {
@@ -222,7 +226,8 @@ impl ReplicationOperations {
 
         // Parse collections and create replication collections
         let mut replication_collections = Self::parse_collections_with_params(&database, &collections_str)?;
-        crate::conflict::apply(&mut replication_collections, conflict);
+        let no_report: crate::conflict::ErrorSink = Arc::new(|_| {});
+        crate::conflict::apply(&mut replication_collections, conflict.as_ref(), engine, &no_report);
 
         if replication_collections.is_empty() {
             return Err(LabeledError::new("At least one collection must be specified"));
@@ -446,10 +451,25 @@ impl ReplicationOperations {
         pinned_cert: Option<String>,
         trusted_certs: Option<Vec<String>>,
         accept_self_signed: bool,
-        conflict: Option<crate::conflict::ConflictStrategy>,
+        conflict: Option<crate::conflict::ConflictChoice>,
         span: Span,
     ) -> Result<PipelineData, LabeledError> {
         let direction_str = Self::validate_direction(&direction)?;
+        // Stream events go through this channel to the Nu ListStream iterator. It is bounded to
+        // avoid unbounded memory growth if the consumer is slow.
+        let (event_tx, event_rx) = mpsc::sync_channel::<Value>(256);
+        // Problems with a closure resolver are events too
+        let conflict_tx = event_tx.clone();
+        let conflict_report: crate::conflict::ErrorSink = Arc::new(move |problem| {
+            let _ = conflict_tx.send(Value::record(
+                nu_protocol::record! {
+                    "type" => Value::string("conflict_resolver_error", span),
+                    "error" => Value::string(problem, span),
+                    "timestamp" => Value::string(chrono::Utc::now().to_rfc3339(), span),
+                },
+                span,
+            ));
+        });
 
         // Resolve database
         let database = if let (Some(name), Some(path)) = (db_name, db_path) {
@@ -475,7 +495,7 @@ impl ReplicationOperations {
         let mut replication_collections = Self::parse_collections_with_params(
             &database, &collections_str,
         )?;
-        crate::conflict::apply(&mut replication_collections, conflict);
+        crate::conflict::apply(&mut replication_collections, conflict.as_ref(), engine, &conflict_report);
 
         // Resolve endpoint
         let (endpoint, endpoint_url, auth, pinned_cert_data, trusted_certs_data, accept_self_signed_certs) =
@@ -516,10 +536,6 @@ impl ReplicationOperations {
             trusted_certs_data,
             accept_self_signed_certs,
         )?;
-
-        // Channel that carries stream events to the Nu ListStream iterator.
-        // Bounded to avoid unbounded memory growth if the consumer is slow.
-        let (event_tx, event_rx) = mpsc::sync_channel::<Value>(256);
 
         let event_tx_status = event_tx.clone();
         let event_tx_doc    = event_tx.clone();
@@ -650,7 +666,7 @@ impl ReplicationOperations {
 
     /// Start database-to-database replication with optional parameters
     pub fn start_db_replication_with_params(
-        _engine: &EngineInterface,
+        engine: &EngineInterface,
         context: &CblContext,
         target_name: Option<String>,
         direction: String,
@@ -665,9 +681,30 @@ impl ReplicationOperations {
         target_db_path: Option<String>,
         _target_encryption_key: Option<String>,
         field_encryption_key: Option<String>,
-        conflict: Option<crate::conflict::ConflictStrategy>,
+        conflict: Option<crate::conflict::ConflictChoice>,
+        wait: bool,
         span: Span,
     ) -> Result<PipelineData, LabeledError> {
+        // A closure only runs while this command does, so the command has to wait for the end
+        // of the replication, which a continuous one doesn't have.
+        if let Some(choice @ crate::conflict::ConflictChoice::Closure(_)) = &conflict {
+            if continuous {
+                return Err(LabeledError::new("A closure can't resolve conflicts of a continuous replication")
+                    .with_label("a continuous replication never ends, so this command could not wait for it; use a strategy name instead", span));
+            }
+            if !wait {
+                choice.require_waiting("Add --wait to keep the command running until the replication ends", span)?;
+            }
+        }
+        if wait && continuous {
+            return Err(LabeledError::new("--wait can't be used with --continuous")
+                .with_label("a continuous replication never ends", span));
+        }
+        let resolver_problems = Arc::new(Mutex::new(Vec::<String>::new()));
+        let conflict_report: crate::conflict::ErrorSink = {
+            let problems = Arc::clone(&resolver_problems);
+            Arc::new(move |problem| problems.lock().unwrap().push(problem))
+        };
         // Validate direction
         let direction = Self::validate_direction(&direction)?;
 
@@ -750,7 +787,7 @@ impl ReplicationOperations {
 
         // Parse collections and create replication collections
         let mut replication_collections = Self::parse_collections_with_params(&source_database, &collections_str)?;
-        crate::conflict::apply(&mut replication_collections, conflict);
+        crate::conflict::apply(&mut replication_collections, conflict.as_ref(), engine, &conflict_report);
 
         if replication_collections.is_empty() {
             return Err(LabeledError::new("At least one collection must be specified"));
@@ -794,6 +831,8 @@ impl ReplicationOperations {
             span,
             Some(source_db_keep),
             Some(target_db_keep),
+            wait,
+            Some(resolver_problems),
         )
     }
 
@@ -1279,7 +1318,7 @@ impl ReplicationOperations {
     ) -> Result<PipelineData, LabeledError> {
         Self::register_and_spawn_with_dbs(
             target_name, direction, replicator, collections_str, continuous,
-            registry, span, None, None,
+            registry, span, None, None, false, None,
         )
     }
 
@@ -1293,6 +1332,8 @@ impl ReplicationOperations {
         span: Span,
         source_db: Option<Database>,
         target_db: Option<Database>,
+        wait: bool,
+        resolver_problems: Option<Arc<Mutex<Vec<String>>>>,
     ) -> Result<PipelineData, LabeledError> {
         let id = format!(
             "{}-{}",
@@ -1324,7 +1365,7 @@ impl ReplicationOperations {
         let registry_clone = Arc::clone(&registry);
         let id_clone = id.clone();
 
-        thread::spawn(move || {
+        let worker = thread::spawn(move || {
             // For non-continuous replications, enforce a deadline so the thread
             // doesn't loop forever while CBL retries a failing connection.
             // 300 s matches CBL's default max_attempt_wait_time but is a hard
@@ -1368,12 +1409,25 @@ impl ReplicationOperations {
             registry_clone.lock().unwrap().remove(&id_clone);
         });
 
-        let logs = vec![
+        let mut logs = vec![
             nu_protocol::Value::string(format!("Replication started for target: {}", target_name), span),
             nu_protocol::Value::string(format!("Direction: {}", direction), span),
             nu_protocol::Value::string(format!("Collections: {}", collections_str), span),
             nu_protocol::Value::string(format!("Replication ID: {}", id), span),
         ];
+
+        if wait {
+            // Keep the command (and with it any closure it was given) alive until the
+            // replication has ended.
+            let _ = worker.join();
+            logs.push(nu_protocol::Value::string("Replication finished", span));
+            let problems = resolver_problems
+                .map(|p| p.lock().unwrap().clone())
+                .unwrap_or_default();
+            logs.extend(problems.into_iter().map(|p| {
+                nu_protocol::Value::string(format!("Conflict resolver problem: {p}"), span)
+            }));
+        }
 
         Ok(PipelineData::Value(nu_protocol::Value::list(logs, span), None))
     }

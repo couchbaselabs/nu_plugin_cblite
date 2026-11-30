@@ -853,29 +853,37 @@ def test_value_types [] {
 }
 
 # Runs a one-shot db-to-db replication between the two conflict test databases and waits for it.
-def conflict_replicate [dir: string, direction: string, resolver: string = ""] {
-    let out = if ($resolver | is-empty) {
+#
+# `resolver` is null (the default resolution), a strategy name, or a closure (which needs --wait: the
+# command then returns once the replication has finished). Returns the command's output lines.
+def conflict_replicate [dir: string, direction: string, resolver: any = null] {
+    let kind = ($resolver | describe)
+    let out = if $kind == "nothing" {
         cbl replication-db $direction "_default._default" --name cr_a --db-path $dir --target-name cr_b --target-path $dir
-    } else {
+    } else if $kind == "string" {
         cbl replication-db $direction "_default._default" --name cr_a --db-path $dir --target-name cr_b --target-path $dir --conflict-resolver $resolver
+    } else {
+        cbl replication-db $direction "_default._default" --name cr_a --db-path $dir --target-name cr_b --target-path $dir --wait --conflict-resolver $resolver
     }
     let id = ($out | where { |row| ($row | into string) | str contains "Replication ID:" } | first | str replace "Replication ID: " "")
     wait_for_replication $id 20 | ignore
     # the registry entry clears slightly before the last write is committed
     sleep 1sec
+    $out
 }
 
-# Makes `id` conflict (value 1 in cr_a, saved first; value 2 in cr_b, saved last) and resolves the
-# conflict by pulling into cr_a with --conflict-resolver `strategy`. Returns the document cr_a ends
-# up with: an empty record if it was deleted (a deleted document is still readable, without properties).
-def conflict_round [dir: string, strategy: string] {
-    let id = $"cr_($strategy)"
+# Makes `label` conflict (value 1 in cr_a, saved first; value 2 in cr_b, saved last) and resolves the
+# conflict by pulling into cr_a with `resolver` (see conflict_replicate). Returns the document cr_a
+# ends up with (an empty record if it was deleted: a deleted document is still readable, without
+# properties) and the pull's output.
+def conflict_round [dir: string, label: string, resolver: any] {
+    let id = $"cr_($label)"
     cbl doc upsert $id {id: $id, v: 0} -d cr_a --path $dir -s _default -c _default
-    conflict_replicate $dir push
+    conflict_replicate $dir push | ignore
     cbl doc upsert $id {id: $id, v: 1} -d cr_a --path $dir -s _default -c _default
     cbl doc upsert $id {id: $id, v: 2} -d cr_b --path $dir -s _default -c _default
-    conflict_replicate $dir pull $strategy
-    cbl doc get $id -d cr_a --path $dir -s _default -c _default
+    let log = (conflict_replicate $dir pull $resolver)
+    {doc: (cbl doc get $id -d cr_a --path $dir -s _default -c _default), log: $log}
 }
 
 # Test 19: Conflict resolver strategies
@@ -893,25 +901,59 @@ def test_conflict_resolver [] {
         {command: { cbm-env register cbl cr_a $dir }, message: "Register cr_a"},
         {command: { cbm-env register cbl cr_b $dir }, message: "Register cr_b"},
         {command: {
-            let got = (conflict_round $dir "remote")
+            let got = (conflict_round $dir "remote" "remote").doc
             expect_eq $got.v 2 "remote keeps the remote revision"
             "remote won"
         }, message: "--conflict-resolver remote keeps the remote revision"},
         {command: {
-            let got = (conflict_round $dir "local")
+            let got = (conflict_round $dir "local" "local").doc
             expect_eq $got.v 1 "local keeps the local revision"
             "local won"
         }, message: "--conflict-resolver local keeps the local revision"},
         {command: {
-            let got = (conflict_round $dir "newest")
+            let got = (conflict_round $dir "newest" "newest").doc
             expect_eq $got.v 2 "newest keeps the revision saved last"
             "newest won"
         }, message: "--conflict-resolver newest keeps the revision saved last"},
         {command: {
-            let got = (conflict_round $dir "delete")
+            let got = (conflict_round $dir "delete" "delete").doc
             expect_eq $got {} "delete removes the document"
             "document deleted"
         }, message: "--conflict-resolver delete removes the document"},
+        {command: {
+            let round = (conflict_round $dir "merge" {|c|
+                {v: ($c.local.v + $c.remote.v), merged: true, from: $c.id}
+            })
+            expect_eq $round.doc.v 3 "the closure's record is the merged document"
+            expect_eq $round.doc.merged true "the merged properties are stored"
+            expect_eq $round.doc.from "cr_merge" "the closure gets the document id"
+            expect_eq ($round.doc | columns | sort) [from merged v] "the record replaces the properties"
+            "merged by the closure"
+        }, message: "A closure can return the merged document"},
+        {command: {
+            let round = (conflict_round $dir "pick" {|c|
+                if $c.remote_timestamp > $c.local_timestamp { "remote" } else { "local" }
+            })
+            expect_eq $round.doc.v 2 "the closure chose the later revision"
+            "closure chose remote"
+        }, message: "A closure can choose a revision from the timestamps"},
+        {command: {
+            let round = (conflict_round $dir "gone" {|c| "delete"})
+            expect_eq $round.doc {} "the closure deleted the document"
+            "closure deleted"
+        }, message: "A closure can delete the document"},
+        {command: {
+            let round = (conflict_round $dir "bad" {|c| 42})
+            expect_eq $round.doc.v 1 "a wrong answer keeps the local revision"
+            let problems = ($round.log | where { |l| $l | str contains "Conflict resolver problem" })
+            expect_eq ($problems | length) 1 "the problem is reported"
+            "bad answer reported"
+        }, message: "A closure that returns something else keeps local and reports it"},
+        {command: {
+            let failed = (try { cbl replication-db pull "_default._default" --name cr_a --db-path $dir --target-name cr_b --target-path $dir --conflict-resolver {|c| "local"}; false } catch { true })
+            expect_eq $failed true "a closure without --wait is rejected"
+            "rejected"
+        }, message: "A closure needs --wait"},
         {command: {
             let failed = (try { cbl replication-db pull "_default._default" --name cr_a --db-path $dir --target-name cr_b --target-path $dir --conflict-resolver merge; false } catch { true })
             expect_eq $failed true "an unknown strategy is rejected"
