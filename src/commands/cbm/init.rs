@@ -60,7 +60,7 @@ pub fn initialize_from_config(
     let _ = couchbase_lite::enable_vector_search("/usr/local/lib");
 
     // Load configuration
-    let config = load_config(config_path)?;
+    let config = load_config(config_path, span)?;
 
     // Create databases from config
     let databases = std::collections::HashMap::new();
@@ -75,11 +75,13 @@ pub fn initialize_from_config(
 }
 
 /// Load configuration from file
-fn load_config(config_path: Option<PathBuf>) -> Result<Option<crate::config::CBLSHConfig>, LabeledError> {
-    match crate::config::CBLSHConfig::new(config_path) {
-        Some(c) => Ok(Some(c)),
-        None => Ok(None), // No config file found is not an error
-    }
+fn load_config(
+    config_path: Option<PathBuf>,
+    span: Span,
+) -> Result<Option<crate::config::CBLSHConfig>, LabeledError> {
+    // No config file found is not an error, an unusable one is
+    crate::config::CBLSHConfig::new(config_path)
+        .map_err(|problem| LabeledError::new("Invalid configuration").with_label(problem, span))
 }
 
 fn make_state(

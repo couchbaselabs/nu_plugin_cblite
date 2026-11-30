@@ -33,20 +33,28 @@ impl CBLSHConfig {
     ///
     /// It first tries the `.cbm/config` in the current directory, and if not found there
     /// it then tries the home directory (so `~/.cbm/config`).
-    pub fn new(config_path: Option<PathBuf>) -> Option<Self> {
+    ///
+    /// `Ok(None)` means there is no config file; a file that can't be read as a config is an
+    /// error that says which file and why.
+    pub fn new(config_path: Option<PathBuf>) -> Result<Option<Self>, String> {
         let (mut config, standalone_credentials) = if let Some(p) = config_path {
-            let config = try_config_from_path(p.clone())?;
+            let Some(config) = try_config_from_path(p.clone())? else {
+                return Ok(None);
+            };
 
-            let standalone_credentials = try_credentials_from_path(p);
+            let standalone_credentials = try_credentials_from_path(p)?;
 
             (config, standalone_credentials)
         } else {
-            let config = try_config_from_dot_path(std::env::current_dir().unwrap())
-                .or_else(|| try_config_from_dot_path(dirs::home_dir().unwrap()))?;
+            let dirs: Vec<PathBuf> = [std::env::current_dir().ok(), dirs::home_dir()]
+                .into_iter()
+                .flatten()
+                .collect();
+            let Some(config) = first_found(&dirs, try_config_from_dot_path)? else {
+                return Ok(None);
+            };
 
-            let standalone_credentials =
-                try_credentials_from_dot_path(std::env::current_dir().unwrap())
-                    .or_else(|| try_credentials_from_dot_path(dirs::home_dir().unwrap()));
+            let standalone_credentials = first_found(&dirs, try_credentials_from_dot_path)?;
             (config, standalone_credentials)
         };
 
@@ -82,9 +90,9 @@ impl CBLSHConfig {
                 }
             }
         }
-        
 
-        Some(config)
+
+        Ok(Some(config))
     }
 
 
@@ -93,14 +101,8 @@ impl CBLSHConfig {
     }
 
     /// Builds the config from a raw input string.
-    pub fn from_str(input: &str) -> Self {
-        match toml::from_str(input) {
-            Ok(i) => i,
-            Err(e) => {
-                error!("Failed to parse config file: {}", e);
-                std::process::exit(-1);
-            }
-        }
+    pub fn from_str(input: &str) -> Result<Self, toml::de::Error> {
+        toml::from_str(input)
     }
 
     pub fn to_str(&self) -> Result<String, Error> {
@@ -144,43 +146,60 @@ impl Default for CBLSHConfig {
     }
 }
 
-fn try_config_from_dot_path(mut path: PathBuf) -> Option<CBLSHConfig> {
+/// The first directory of `dirs` in which `find` finds something; an error stops the search.
+fn first_found<T>(
+    dirs: &[PathBuf],
+    find: fn(PathBuf) -> Result<Option<T>, String>,
+) -> Result<Option<T>, String> {
+    for dir in dirs {
+        if let Some(found) = find(dir.clone())? {
+            return Ok(Some(found));
+        }
+    }
+    Ok(None)
+}
+
+fn try_config_from_dot_path(mut path: PathBuf) -> Result<Option<CBLSHConfig>, String> {
     path.push(".cbm");
     try_config_from_path(path)
 }
 
-fn try_config_from_path(mut path: PathBuf) -> Option<CBLSHConfig> {
+/// `Ok(None)`: there is no `config` file in `path`. An error: there is one, but it is unusable.
+fn try_config_from_path(mut path: PathBuf) -> Result<Option<CBLSHConfig>, String> {
     path.push("config");
 
-    let read = fs::read_to_string(&path);
-    match read {
+    match fs::read_to_string(&path) {
         Ok(r) => {
-            let mut conf = CBLSHConfig::from_str(&r);
+            let mut conf = CBLSHConfig::from_str(&r)
+                .map_err(|e| format!("Failed to parse the config file {}: {e}", path.display()))?;
             conf.path = Some(path);
-            Some(conf)
+            Ok(Some(conf))
         }
-        Err(e) => {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
             debug!("Could not locate {:?} because of {:?}", path, e);
-            None
+            Ok(None)
         }
+        Err(e) => Err(format!("Failed to read the config file {}: {e}", path.display())),
     }
 }
 
-fn try_credentials_from_dot_path(mut path: PathBuf) -> Option<CredentialsFromFile> {
+fn try_credentials_from_dot_path(mut path: PathBuf) -> Result<Option<CredentialsFromFile>, String> {
     path.push(".cbm");
     try_credentials_from_path(path)
 }
 
-fn try_credentials_from_path(mut path: PathBuf) -> Option<CredentialsFromFile> {
+fn try_credentials_from_path(mut path: PathBuf) -> Result<Option<CredentialsFromFile>, String> {
     path.push("credentials");
 
-    let read = fs::read_to_string(&path);
-    match read {
-        Ok(r) => Some(CredentialsFromFile::from_str(&r)),
-        Err(e) => {
+    match fs::read_to_string(&path) {
+        Ok(r) => CredentialsFromFile::from_str(&r).map(Some).map_err(|e| {
+            format!("Failed to parse the credentials file {}: {e}", path.display())
+        }),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
             debug!("Could not locate {:?} because of {:?}", path, e);
-            None
+            Ok(None)
         }
+        Err(e) => Err(format!("Failed to read the credentials file {}: {e}", path.display())),
     }
 }
 
@@ -447,17 +466,9 @@ pub struct CredentialsFromFile {
 }
 
 impl CredentialsFromFile {
-    /// Builds the config from a raw input string.
-    pub fn from_str(input: &str) -> Self {
-        // Note: ideally this propagates up into a central error handling facility,
-        // but for now just logging it nicely and bailing out is probably goint to be fine.
-        match toml::from_str(input) {
-            Ok(i) => i,
-            Err(e) => {
-                error!("Failed to parse credentials config file: {}", e);
-                std::process::exit(-1);
-            }
-        }
+    /// Builds the credentials from a raw input string.
+    pub fn from_str(input: &str) -> Result<Self, toml::de::Error> {
+        toml::from_str(input)
     }
 }
 
@@ -485,4 +496,72 @@ impl SyncCredentialsFromFile {
 
 fn default_as_true() -> bool {
     true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A fresh directory with a `.cbm` folder holding the given files.
+    fn cbm_dir(name: &str, files: &[(&str, &str)]) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("cbl-config-{}-{name}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(dir.join(".cbm")).unwrap();
+        for (file, content) in files {
+            fs::write(dir.join(".cbm").join(file), content).unwrap();
+        }
+        dir
+    }
+
+    #[test]
+    fn a_missing_config_is_not_an_error() {
+        let dir = cbm_dir("missing", &[]);
+        assert!(try_config_from_dot_path(dir.clone()).unwrap().is_none());
+        assert!(first_found(&[dir.clone()], try_config_from_dot_path).unwrap().is_none());
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_valid_config_is_loaded_with_its_location() {
+        let dir = cbm_dir("valid", &[("config", "version = 1\n")]);
+        let config = try_config_from_dot_path(dir.clone()).unwrap().expect("a config");
+        assert!(config.location().as_ref().unwrap().ends_with("config"));
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn an_unusable_config_is_an_error_naming_the_file_instead_of_ending_the_plugin() {
+        // no `version`
+        let dir = cbm_dir(
+            "invalid",
+            &[("config", "[[syncs]]\nidentifier = \"x\"\nendpoint = \"ws://127.0.0.1:4984\"\n")],
+        );
+        let problem = try_config_from_dot_path(dir.clone()).err().expect("an error");
+        assert!(problem.contains("Failed to parse the config file"), "{problem}");
+        assert!(problem.contains("config"), "{problem}");
+        assert!(problem.contains("version"), "the reason is given: {problem}");
+        // the search stops at the broken file
+        assert!(first_found(&[dir.clone()], try_config_from_dot_path).is_err());
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn an_unusable_credentials_file_is_an_error_too() {
+        let dir = cbm_dir("creds", &[("credentials", "not toml at all = = =")]);
+        let problem = try_credentials_from_dot_path(dir.clone()).err().expect("an error");
+        assert!(problem.contains("Failed to parse the credentials file"), "{problem}");
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn the_first_directory_with_a_config_wins() {
+        let first = cbm_dir("first-empty", &[]);
+        let second = cbm_dir("second", &[("config", "version = 1\n")]);
+        let found = first_found(&[first.clone(), second.clone()], try_config_from_dot_path)
+            .unwrap()
+            .expect("found in the second");
+        assert!(found.location().as_ref().unwrap().starts_with(&second));
+        let _ = fs::remove_dir_all(first);
+        let _ = fs::remove_dir_all(second);
+    }
 }

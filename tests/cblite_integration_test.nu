@@ -549,8 +549,11 @@ def test_p2p_listener [] {
     $collected_stdout = ($collected_stdout ++ $r_rep2.stdout)
     $collected_stderr = ($collected_stderr ++ $r_rep2.stderr)
 
-    # Wait for hub_seed_doc to arrive on both peers (max 15 s each).
-    sleep 3sec
+    # Wait for hub_seed_doc to arrive on both peers. A connection can be dropped and retried
+    # (with a backoff of a few seconds), so poll for a while instead of sleeping a fixed time.
+    wait_for_condition 30 {
+        ((cbl doc exist hub_seed_doc --database $peer1_db --path $p2p_dir --scope _default --collection _default) == "true") and ((cbl doc exist hub_seed_doc --database $peer2_db --path $p2p_dir --scope _default --collection _default) == "true")
+    } | ignore
 
     let r_peer1_seed = exec_command {
         cbl doc exist hub_seed_doc --database $peer1_db --path $p2p_dir --scope _default --collection _default
@@ -576,7 +579,9 @@ def test_p2p_listener [] {
     $all_success = $all_success and $r_write.success
     $collected_stdout = ($collected_stdout ++ $r_write.stdout)
 
-    sleep 3sec
+    wait_for_condition 30 {
+        ((cbl doc exist peer1_doc --database $hub_db --path $p2p_dir --scope _default --collection _default) == "true") and ((cbl doc exist peer1_doc --database $peer2_db --path $p2p_dir --scope _default --collection _default) == "true")
+    } | ignore
 
     let r_hub_peer1 = exec_command {
         cbl doc exist peer1_doc --database $hub_db --path $p2p_dir --scope _default --collection _default

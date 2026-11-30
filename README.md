@@ -188,6 +188,72 @@ cbl-query 'SELECT department, COUNT(*) FROM _ GROUP BY department'
 cbl-query 'SELECT * FROM _ WHERE skills CONTAINS "Rust"'
 ```
 
+### Paths
+
+A relative path given to a command (`--db-path`, `cbm-env register`, files to import or export,
+certificates...) is relative to the directory you are in, in nushell. Registered databases keep an
+absolute path, so they still open after a `cd`.
+
+### Replicating two databases
+
+```nushell
+# Push, pull or sync a database with another local one (enterprise edition)
+cbl replication-db pull "_default._default" --name a --db-path ./a --target-name b --target-path ./b
+```
+
+When a document changed on both sides, `--conflict-resolver` decides which revision to keep:
+`local` (the default), `remote`, `newest` (the revision saved last) or `delete`.
+
+```nushell
+cbl replication-db pull "_default._default" --name a --db-path ./a --target-name b --target-path ./b --conflict-resolver newest
+```
+
+A closure can decide instead, and merge the two documents. It gets
+`{id, local, remote, local_timestamp, remote_timestamp}` (`local` and `remote` are the documents, or
+`null` if that side was deleted) and returns `"local"`, `"remote"`, `"delete"`, or a record: the
+merged document. A closure only runs while the command runs, so add `--wait` (one-shot replications
+only; `cbl replication watch` takes one too):
+
+```nushell
+cbl replication-db pull "_default._default" --name a --db-path ./a --target-name b --target-path ./b --wait --conflict-resolver {|c|
+  {total: ($c.local.total + $c.remote.total), merged: true}
+}
+```
+
+If the closure fails or returns something else, the local revision is kept and the output says why.
+
+### P2P listeners (enterprise edition)
+
+`cbl listener start` and `cbl listener start-bg` serve collections to other peers. **A listener is
+open (no encryption, no authentication) unless you secure it**, and says so when it starts:
+
+```nushell
+# TLS with a new self-signed certificate (written to hub.pem for the clients), and a password
+cbl listener start-bg 4984 _default._default --name hub --db-path ./hub --tls --tls-cn 127.0.0.1 --tls-cert-out hub.pem --username peer --password s3cret
+
+# A peer pins that certificate and authenticates
+cbl replication both "" _default._default --target-url wss://127.0.0.1:4984/hub --pinned-cert hub.pem --target-username peer --target-password s3cret --continuous --name peer1 --db-path ./peer1
+```
+
+Use `--tls-cert` and `--tls-key` for your own certificate. `--client-ca <file>` requires client
+certificates signed by that CA instead of a password (it needs TLS); a client presents one with
+`--client-cert` and `--client-key`.
+
+### Vector indexes (enterprise edition)
+
+```nushell
+# 384-dimensional vectors, product quantizer (smaller index), 8 centroids probed per query
+cbl vector index create embed_idx embedding 384 --encoding pq:8x8 --num-probes 8 --extension-path /opt/cblite/extensions
+
+# Nearest neighbours
+cbl vector search '[0.1, 0.2, 0.3]' embedding 10
+```
+
+`--encoding` is `none` (the default, lossless), `sq4`, `sq6`, `sq8` (scalar quantizer) or
+`pq:<subquantizers>x<bits>`. `--min-training-size`, `--max-training-size` and `--num-probes` tune the
+index. With `--lazy` the index is filled by you: read the entries to compute with
+`cbl vector index pending`, and feed the vectors with `cbl vector index update`.
+
 ### Couchbase Capella App Services Integration
 
 The plugin provides comprehensive support for Couchbase Capella App Services REST API operations:
