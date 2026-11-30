@@ -31,6 +31,7 @@ impl PluginCommand for CblReplication {
             .named("pinned-cert", SyntaxShape::String, "Path to pinned server certificate file", None)
             .named("trusted-certs", SyntaxShape::String, "Comma-separated list of trusted root certificate file paths", None)
             .switch("accept-self-signed", "Accept self-signed certificates", None)
+            .named("conflict-resolver", SyntaxShape::String, "How to resolve conflicts: local, remote, newest or delete (default: local)", None)
             .category(Category::Database)
     }
 
@@ -91,6 +92,7 @@ impl PluginCommand for CblReplication {
         let pinned_cert = call.get_flag::<String>("pinned-cert")?;
         let trusted_certs_str = call.get_flag::<String>("trusted-certs")?;
         let accept_self_signed = call.has_flag("accept-self-signed")?;
+        let conflict = crate::conflict::parse_strategy(call.get_flag::<String>("conflict-resolver")?, call.head)?;
 
         // Parse trusted certificates if provided
         let trusted_certs = if let Some(certs_str) = trusted_certs_str {
@@ -105,7 +107,7 @@ impl PluginCommand for CblReplication {
         replication_ops::ReplicationOperations::start_replication_with_params(
             &engine, &context, target_name, admin_target_name, direction, sync_database, heartbeat, auto_purge, continuous, collections_str,
             db_name, db_path, encryption_key, target_url, target_username, target_password,
-            pinned_cert, trusted_certs, accept_self_signed, call.head
+            pinned_cert, trusted_certs, accept_self_signed, conflict, call.head
         )
     }
 }
@@ -134,6 +136,7 @@ impl PluginCommand for CblReplicationDb {
             .named("target-path", SyntaxShape::String, "Target database path (alternative to using registered target)", Some('T'))
             .named("target-encryption-key", SyntaxShape::String, "Target database encryption key (alternative to using registered target)", Some('K'))
             .named("field-encryption-key", SyntaxShape::String, "64-char hex key for built-in AES-256-GCM field encryption (enterprise only)", None)
+            .named("conflict-resolver", SyntaxShape::String, "How to resolve conflicts: local, remote, newest or delete (default: local)", None)
             .category(Category::Database)
     }
 
@@ -186,6 +189,7 @@ impl PluginCommand for CblReplicationDb {
         let target_db_path = call.get_flag::<String>("target-path")?;
         let target_encryption_key = call.get_flag::<String>("target-encryption-key")?;
         let field_encryption_key = call.get_flag::<String>("field-encryption-key")?;
+        let conflict = crate::conflict::parse_strategy(call.get_flag::<String>("conflict-resolver")?, call.head)?;
 
         let context = plugin.get_context();
 
@@ -194,6 +198,7 @@ impl PluginCommand for CblReplicationDb {
             db_name, db_path, encryption_key,
             target_db_name, target_db_path, target_encryption_key,
             field_encryption_key,
+            conflict,
             call.head
         )
     }
@@ -266,6 +271,7 @@ impl PluginCommand for CblReplicationWatch {
             .named("target-password", SyntaxShape::String, "Sync Gateway password", None)
             .named("pinned-cert", SyntaxShape::String, "Path to pinned server certificate", None)
             .named("trusted-certs", SyntaxShape::String, "Comma-separated trusted root certificate paths", None)
+            .named("conflict-resolver", SyntaxShape::String, "How to resolve conflicts: local, remote, newest or delete (default: local)", None)
             .switch("accept-self-signed", "Accept self-signed certificates", None)
             .input_output_types(vec![(Type::Nothing, Type::List(Box::new(Type::Any)))])
             .category(Category::Database)
@@ -310,6 +316,7 @@ impl PluginCommand for CblReplicationWatch {
         let pinned_cert      = call.get_flag::<String>("pinned-cert")?;
         let trusted_certs_str = call.get_flag::<String>("trusted-certs")?;
         let accept_self_signed = call.has_flag("accept-self-signed")?;
+        let conflict = crate::conflict::parse_strategy(call.get_flag::<String>("conflict-resolver")?, call.head)?;
 
         let trusted_certs = trusted_certs_str.map(|s| {
             s.split(',').map(|p| p.trim().to_string()).collect::<Vec<_>>()
@@ -323,7 +330,7 @@ impl PluginCommand for CblReplicationWatch {
             heartbeat, auto_purge, continuous, collections_str,
             db_name, db_path, encryption_key,
             target_url, target_username, target_password,
-            pinned_cert, trusted_certs, accept_self_signed,
+            pinned_cert, trusted_certs, accept_self_signed, conflict,
             call.head,
         )
     }

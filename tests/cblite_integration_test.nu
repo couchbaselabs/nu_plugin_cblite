@@ -446,7 +446,8 @@ def test_replication_registry [] {
     $collected_stdout = ($collected_stdout ++ $r_list_c.stdout)
     $collected_stderr = ($collected_stderr ++ $r_list_c.stderr)
 
-    # Cleanup
+    # Cleanup: release the active database first, Windows can't delete files that are open
+    cbm close
     rm -rf $reg_dir
 
     {
@@ -616,7 +617,8 @@ def test_p2p_listener [] {
     $all_success = $all_success and $v_empty
     $collected_stdout = ($collected_stdout ++ $r_list_final.stdout)
 
-    # Cleanup
+    # Cleanup: release the active database first, Windows can't delete files that are open
+    cbm close
     rm -rf $p2p_dir
 
     {
@@ -849,6 +851,78 @@ def test_value_types [] {
 
     exec_commands "test_value_types" $commands
 }
+
+# Runs a one-shot db-to-db replication between the two conflict test databases and waits for it.
+def conflict_replicate [dir: string, direction: string, resolver: string = ""] {
+    let out = if ($resolver | is-empty) {
+        cbl replication-db $direction "_default._default" --name cr_a --db-path $dir --target-name cr_b --target-path $dir
+    } else {
+        cbl replication-db $direction "_default._default" --name cr_a --db-path $dir --target-name cr_b --target-path $dir --conflict-resolver $resolver
+    }
+    let id = ($out | where { |row| ($row | into string) | str contains "Replication ID:" } | first | str replace "Replication ID: " "")
+    wait_for_replication $id 20 | ignore
+    # the registry entry clears slightly before the last write is committed
+    sleep 1sec
+}
+
+# Makes `id` conflict (value 1 in cr_a, saved first; value 2 in cr_b, saved last) and resolves the
+# conflict by pulling into cr_a with --conflict-resolver `strategy`. Returns the document cr_a ends
+# up with: an empty record if it was deleted (a deleted document is still readable, without properties).
+def conflict_round [dir: string, strategy: string] {
+    let id = $"cr_($strategy)"
+    cbl doc upsert $id {id: $id, v: 0} -d cr_a --path $dir -s _default -c _default
+    conflict_replicate $dir push
+    cbl doc upsert $id {id: $id, v: 1} -d cr_a --path $dir -s _default -c _default
+    cbl doc upsert $id {id: $id, v: 2} -d cr_b --path $dir -s _default -c _default
+    conflict_replicate $dir pull $strategy
+    cbl doc get $id -d cr_a --path $dir -s _default -c _default
+}
+
+# Test 19: Conflict resolver strategies
+#
+# Two local databases hold a document that changed on both sides (the version in cr_b was saved
+# last); a pull into cr_a resolves the conflict with each built-in strategy.
+def test_conflict_resolver [] {
+    print "\n🧪 19 Testing replication conflict resolver strategies..."
+
+    let dir = "./test_data_conflict"
+    rm -rf $dir
+    mkdir $dir
+
+    let commands = [
+        {command: { cbm-env register cbl cr_a $dir }, message: "Register cr_a"},
+        {command: { cbm-env register cbl cr_b $dir }, message: "Register cr_b"},
+        {command: {
+            let got = (conflict_round $dir "remote")
+            expect_eq $got.v 2 "remote keeps the remote revision"
+            "remote won"
+        }, message: "--conflict-resolver remote keeps the remote revision"},
+        {command: {
+            let got = (conflict_round $dir "local")
+            expect_eq $got.v 1 "local keeps the local revision"
+            "local won"
+        }, message: "--conflict-resolver local keeps the local revision"},
+        {command: {
+            let got = (conflict_round $dir "newest")
+            expect_eq $got.v 2 "newest keeps the revision saved last"
+            "newest won"
+        }, message: "--conflict-resolver newest keeps the revision saved last"},
+        {command: {
+            let got = (conflict_round $dir "delete")
+            expect_eq $got {} "delete removes the document"
+            "document deleted"
+        }, message: "--conflict-resolver delete removes the document"},
+        {command: {
+            let failed = (try { cbl replication-db pull "_default._default" --name cr_a --db-path $dir --target-name cr_b --target-path $dir --conflict-resolver merge; false } catch { true })
+            expect_eq $failed true "an unknown strategy is rejected"
+            "rejected"
+        }, message: "An unknown conflict resolver is rejected"},
+    ]
+
+    let result = exec_commands "test_conflict_resolver" $commands
+    rm -rf $dir
+    $result
+}
 let tests = [
     { test_plugin_initialization },
     { test_create_memory_database },
@@ -868,6 +942,7 @@ let tests = [
     { test_standalone_blob },
     { test_field_encryption_key },
     { test_value_types },
+    { test_conflict_resolver },
 ]
 
 # Main test execution function.

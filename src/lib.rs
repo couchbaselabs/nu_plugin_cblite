@@ -1,4 +1,5 @@
 pub mod commands;
+mod conflict;
 mod context;
 mod config;
 mod database_info;

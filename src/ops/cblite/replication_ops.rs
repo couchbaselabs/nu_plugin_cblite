@@ -187,6 +187,7 @@ impl ReplicationOperations {
         pinned_cert: Option<String>,
         trusted_certs: Option<Vec<String>>,
         accept_self_signed: bool,
+        conflict: Option<crate::conflict::ConflictStrategy>,
         span: Span,
     ) -> Result<PipelineData, LabeledError> {
         // Validate direction
@@ -220,7 +221,8 @@ impl ReplicationOperations {
         };
 
         // Parse collections and create replication collections
-        let replication_collections = Self::parse_collections_with_params(&database, &collections_str)?;
+        let mut replication_collections = Self::parse_collections_with_params(&database, &collections_str)?;
+        crate::conflict::apply(&mut replication_collections, conflict);
 
         if replication_collections.is_empty() {
             return Err(LabeledError::new("At least one collection must be specified"));
@@ -444,6 +446,7 @@ impl ReplicationOperations {
         pinned_cert: Option<String>,
         trusted_certs: Option<Vec<String>>,
         accept_self_signed: bool,
+        conflict: Option<crate::conflict::ConflictStrategy>,
         span: Span,
     ) -> Result<PipelineData, LabeledError> {
         let direction_str = Self::validate_direction(&direction)?;
@@ -469,9 +472,10 @@ impl ReplicationOperations {
                 .ok_or_else(|| LabeledError::new("No active database"))?
         };
 
-        let replication_collections = Self::parse_collections_with_params(
+        let mut replication_collections = Self::parse_collections_with_params(
             &database, &collections_str,
         )?;
+        crate::conflict::apply(&mut replication_collections, conflict);
 
         // Resolve endpoint
         let (endpoint, endpoint_url, auth, pinned_cert_data, trusted_certs_data, accept_self_signed_certs) =
@@ -661,6 +665,7 @@ impl ReplicationOperations {
         target_db_path: Option<String>,
         _target_encryption_key: Option<String>,
         field_encryption_key: Option<String>,
+        conflict: Option<crate::conflict::ConflictStrategy>,
         span: Span,
     ) -> Result<PipelineData, LabeledError> {
         // Validate direction
@@ -744,7 +749,8 @@ impl ReplicationOperations {
         };
 
         // Parse collections and create replication collections
-        let replication_collections = Self::parse_collections_with_params(&source_database, &collections_str)?;
+        let mut replication_collections = Self::parse_collections_with_params(&source_database, &collections_str)?;
+        crate::conflict::apply(&mut replication_collections, conflict);
 
         if replication_collections.is_empty() {
             return Err(LabeledError::new("At least one collection must be specified"));
