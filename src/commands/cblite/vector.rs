@@ -19,6 +19,11 @@ impl PluginCommand for CblVectorIndexCreate {
             .required("dimensions", SyntaxShape::Int, "Number of dimensions in each vector")
             .named("centroids", SyntaxShape::Int, "Number of centroids (default: sqrt(dimensions))", Some('n'))
             .named("distance", SyntaxShape::String, "Distance metric: euclidean_squared (default), euclidean, cosine, dot", Some('m'))
+            .named("encoding", SyntaxShape::String, "How vectors are stored: none (default, lossless), sq4, sq6, sq8 (scalar quantizer, bits per dimension) or pq:<subquantizers>x<bits> (product quantizer, e.g. pq:8x8)", Some('e'))
+            .named("min-training-size", SyntaxShape::Int, "Vectors needed before the index trains (default: the number of centroids; 0 = automatic)", None)
+            .named("max-training-size", SyntaxShape::Int, "Most vectors used for training (default: automatic)", None)
+            .named("num-probes", SyntaxShape::Int, "Centroids searched per query (default: automatic)", None)
+            .switch("lazy", "Create a lazy index, filled with 'cbl vector index update' instead of by the database", None)
             .named("extension-path", SyntaxShape::String, "Path to the CouchbaseLiteVectorSearch extension directory", Some('x'))
             .named("scope", SyntaxShape::String, "Scope name (uses context if not provided)", Some('s'))
             .named("database", SyntaxShape::String, "Database name (uses context if not provided)", Some('d'))
@@ -27,7 +32,7 @@ impl PluginCommand for CblVectorIndexCreate {
             .category(Category::Database)
     }
 
-    fn description(&self) -> &str { "Create a lazy vector index for similarity search" }
+    fn description(&self) -> &str { "Create a vector index for similarity search (add --lazy to fill it yourself)" }
 
     fn examples(&self) -> Vec<Example> {
         vec![
@@ -39,6 +44,16 @@ impl PluginCommand for CblVectorIndexCreate {
             Example {
                 example: "cbl vector index create embed_idx embedding 384 --distance cosine --extension-path /opt/cblite/extensions",
                 description: "Create with cosine distance and explicit extension path",
+                result: None,
+            },
+            Example {
+                example: "cbl vector index create embed_idx embedding 384 --encoding pq:8x8 --num-probes 8",
+                description: "Store the vectors with a product quantizer (smaller index) and search 8 centroids per query",
+                result: None,
+            },
+            Example {
+                example: "cbl vector index create embed_idx embedding 384 --lazy",
+                description: "Create a lazy index; fill it with 'cbl vector index update'",
                 result: None,
             },
         ]
@@ -57,6 +72,13 @@ impl PluginCommand for CblVectorIndexCreate {
         let centroids = call.get_flag::<i64>("centroids")?;
         let metric = call.get_flag::<String>("distance")?;
         let ext_path = call.get_flag::<String>("extension-path")?;
+        let options = vector_ops::VectorIndexOptions {
+            encoding: call.get_flag::<String>("encoding")?,
+            min_training_size: call.get_flag::<i64>("min-training-size")?,
+            max_training_size: call.get_flag::<i64>("max-training-size")?,
+            num_probes: call.get_flag::<i64>("num-probes")?,
+            lazy: call.has_flag("lazy")?,
+        };
 
         #[cfg(feature = "enterprise")]
         {
@@ -76,7 +98,7 @@ impl PluginCommand for CblVectorIndexCreate {
         let scope = call.get_flag::<String>("scope")?;
         let collection = call.get_flag::<String>("collection")?;
         vector_ops::VectorOperations::create_vector_index(
-            &context, index_name, field, dimensions, centroids, metric,
+            &context, index_name, field, dimensions, centroids, metric, options,
             db_name, db_path, scope, collection, call.head,
         )
     }

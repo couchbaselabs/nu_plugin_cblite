@@ -1072,6 +1072,88 @@ def test_secure_listener [] {
     $result
 }
 
+# A deterministic 8-dimensional vector for the document numbered `n` (distinct for 0..40).
+def vector_of [n: int] {
+    0..7 | each { |d| ((($n * ($d + 3)) + ($d * 11)) mod 41) / 41.0 }
+}
+
+# Test 21: Vector indexes: encodings, training options, search and lazy updates
+#
+# Needs the Couchbase Lite Vector Search extension: set CBLITE_VECTOR_SEARCH_PATH to the directory
+# that holds it (the test is skipped otherwise).
+def test_vector_index [] {
+    print "\n🧪 21 Testing vector indexes (encodings, training options, lazy updates)..."
+
+    let ext = ($env.CBLITE_VECTOR_SEARCH_PATH? | default "")
+    if ($ext | is-empty) {
+        print "⏭️  CBLITE_VECTOR_SEARCH_PATH is not set: vector index test skipped"
+        return {name: "test_vector_index", success: true, stdout: ["skipped: no vector search extension"], stderr: []}
+    }
+
+    let dir = "./test_data_vector"
+    rm -rf $dir
+    mkdir $dir
+    let db = "vec_db"
+
+    let commands = [
+        {command: { cbm-env register cbl vec_db $dir }, message: "Register the vector database"},
+        {command: {
+            # 40 documents with the same vector under one field per index, and the source value
+            # of the lazy index
+            for i in 0..39 {
+                let v = (vector_of $i)
+                cbl doc upsert $"d($i)" {id: $"d($i)", n: $i, v_none: $v, v_sq8: $v, v_sq6: $v, v_sq4: $v, v_pq: $v} -d $db --path $dir -s _default -c _default | ignore
+            }
+            "seeded"
+        }, message: "Seed 40 documents with vectors"},
+        {command: { cbl vector index create i_none v_none 8 --centroids 4 --extension-path $ext -d $db --path $dir }, message: "Create an index without encoding"},
+        {command: { cbl vector index create i_sq8 v_sq8 8 --centroids 4 --encoding sq8 --extension-path $ext -d $db --path $dir }, message: "Create an index with a scalar quantizer (sq8)"},
+        {command: { cbl vector index create i_sq6 v_sq6 8 --centroids 4 --encoding SQ6 --extension-path $ext -d $db --path $dir }, message: "Create an index with a scalar quantizer (sq6)"},
+        {command: { cbl vector index create i_sq4 v_sq4 8 --centroids 4 --encoding sq4 --extension-path $ext -d $db --path $dir }, message: "Create an index with a scalar quantizer (sq4)"},
+        {command: { cbl vector index create i_pq v_pq 8 --centroids 4 --encoding pq:2x4 --num-probes 2 --min-training-size 20 --max-training-size 40 --extension-path $ext -d $db --path $dir }, message: "Create an index with a product quantizer and training options"},
+        {command: {
+            let query = (vector_of 17 | to json -r)
+            for field in [v_none v_sq8 v_sq6 v_sq4 v_pq] {
+                let hits = (cbl vector search $query $field 3 -d $db --path $dir)
+                expect_eq ($hits | length) 3 $"($field): three results"
+                expect_eq ($hits | get id | any { |id| $id == "d17" }) true $"($field): the exact match is among the nearest"
+            }
+            "every encoding finds the nearest document"
+        }, message: "Every encoding answers a similarity search"},
+        {command: {
+            let rejected = [
+                {|| cbl vector index create i_bad1 v_none 8 --encoding pq:3x4 --extension-path $ext -d $db --path $dir },
+                {|| cbl vector index create i_bad2 v_none 8 --encoding sq5 --extension-path $ext -d $db --path $dir },
+                {|| cbl vector index create i_bad3 v_none 8 --min-training-size 50 --max-training-size 10 --extension-path $ext -d $db --path $dir },
+                {|| cbl vector index create i_bad4 v_none 8 --num-probes -1 --extension-path $ext -d $db --path $dir },
+            ]
+            for attempt in $rejected {
+                let failed = (try { do $attempt; false } catch { true })
+                expect_eq $failed true "a bad option is rejected"
+            }
+            "bad options are rejected"
+        }, message: "Bad encodings and sizes are rejected"},
+        {command: {
+            # a lazy index is built from a source value, and filled with vectors by the user
+            cbl vector index create i_lazy n 8 --centroids 4 --lazy --min-training-size 20 --extension-path $ext -d $db --path $dir | ignore
+            let pending = (cbl vector index pending i_lazy -d $db --path $dir)
+            expect_eq ($pending | length) 40 "every document is pending"
+            let fed = ($pending | each { |p| {id: $p.index, vector: (vector_of $p.value)} })
+            $fed | cbl vector index update i_lazy -d $db --path $dir | ignore
+            let after = (cbl vector index pending i_lazy -d $db --path $dir)
+            expect_eq ($after | length) 0 "nothing is pending after the update"
+            let hits = (cbl vector search (vector_of 29 | to json -r) n 3 --index i_lazy -d $db --path $dir)
+            expect_eq ($hits | first | get id) "d29" "the lazy index finds the document whose vector was supplied"
+            "lazy index filled"
+        }, message: "A lazy index can be filled and searched"},
+    ]
+
+    let result = exec_commands "test_vector_index" $commands
+    cbm close
+    rm -rf $dir
+    $result
+}
+
 let tests = [
     { test_plugin_initialization },
     { test_create_memory_database },
@@ -1093,6 +1175,7 @@ let tests = [
     { test_value_types },
     { test_conflict_resolver },
     { test_secure_listener },
+    { test_vector_index },
 ]
 
 # Main test execution function.

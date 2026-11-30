@@ -13,6 +13,65 @@ use crate::ops::operations::SuccessFormatter;
 
 pub struct VectorOperations;
 
+/// The limit that means "every pending entry" when updating a lazy index. The library fails with
+/// "datatype mismatch" for limits around `i64::MAX` and above (`usize::MAX` included), so this
+/// is a number no database reaches (newer versions of the crate cap the limit themselves).
+const ALL_PENDING: usize = u32::MAX as usize;
+
+/// The tuning options of `cbl vector index create`, as given on the command line.
+#[derive(Debug, Default, Clone)]
+pub struct VectorIndexOptions {
+    /// `none`, `sq4`, `sq6`, `sq8` or `pq:<subquantizers>x<bits>`.
+    pub encoding: Option<String>,
+    pub min_training_size: Option<i64>,
+    pub max_training_size: Option<i64>,
+    pub num_probes: Option<i64>,
+    /// A lazy index is filled by `cbl vector index update` instead of by the database.
+    pub lazy: bool,
+}
+
+/// Parses `--encoding`: `none` (4 bytes per dimension, lossless), `sq4`/`sq6`/`sq8` (scalar
+/// quantizer, that many bits per dimension) or `pq:<subquantizers>x<bits>` (product quantizer).
+pub fn parse_encoding(value: &str, dimensions: i64) -> Result<VectorEncoding, String> {
+    use couchbase_lite::ScalarQuantizerType;
+    let value = value.trim().to_ascii_lowercase();
+    match value.as_str() {
+        "none" => Ok(VectorEncoding::None),
+        "sq4" => Ok(VectorEncoding::ScalarQuantizer(ScalarQuantizerType::SQ4)),
+        "sq6" => Ok(VectorEncoding::ScalarQuantizer(ScalarQuantizerType::SQ6)),
+        "sq8" => Ok(VectorEncoding::ScalarQuantizer(ScalarQuantizerType::SQ8)),
+        other => {
+            let spec = other.strip_prefix("pq:").ok_or_else(|| {
+                format!("'{other}' is not an encoding: use none, sq4, sq6, sq8 or pq:<subquantizers>x<bits>")
+            })?;
+            let (subquantizers, bits) = spec
+                .split_once('x')
+                .and_then(|(s, b)| Some((s.parse::<i64>().ok()?, b.parse::<i64>().ok()?)))
+                .ok_or_else(|| format!("'{other}': a product quantizer is written pq:<subquantizers>x<bits>, like pq:8x8"))?;
+            if subquantizers < 2 || dimensions % subquantizers != 0 {
+                return Err(format!(
+                    "pq needs more than one subquantizer, and the number of dimensions ({dimensions}) must be a multiple of it"
+                ));
+            }
+            if !(4..=12).contains(&bits) {
+                return Err(format!("pq bits must be from 4 to 12, not {bits}"));
+            }
+            Ok(VectorEncoding::ProductQuantizer {
+                subquantizers: subquantizers as u32,
+                bits: bits as u32,
+            })
+        }
+    }
+}
+
+/// A non-negative size option as a `u32`.
+fn non_negative(value: i64, flag: &str, span: Span) -> Result<u32, LabeledError> {
+    u32::try_from(value).map_err(|_| {
+        LabeledError::new(format!("Invalid --{flag}"))
+            .with_label("must be zero (automatic) or a positive number", span)
+    })
+}
+
 impl VectorOperations {
     // ── create_vector_index ───────────────────────────────────────────────────
 
@@ -23,6 +82,7 @@ impl VectorOperations {
         dimensions: i64,
         centroids: Option<i64>,
         metric: Option<String>,
+        options: VectorIndexOptions,
         db_name: Option<String>,
         db_path: Option<String>,
         scope: Option<String>,
@@ -55,13 +115,40 @@ impl VectorOperations {
 
         let distance_metric = parse_metric(metric.as_deref(), span)?;
 
+        let encoding = match options.encoding.as_deref() {
+            None => VectorEncoding::None,
+            Some(value) => parse_encoding(value, dimensions).map_err(|problem| {
+                LabeledError::new("Invalid --encoding").with_label(problem, span)
+            })?,
+        };
+        // Allow training with as few vectors as the centroid count by default, so small
+        // collections can be queried immediately.
+        let min_training_size = match options.min_training_size {
+            Some(n) => non_negative(n, "min-training-size", span)?,
+            None => centroids_val,
+        };
+        let max_training_size = match options.max_training_size {
+            Some(n) => non_negative(n, "max-training-size", span)?,
+            None => 0,
+        };
+        if max_training_size != 0 && max_training_size < min_training_size {
+            return Err(LabeledError::new("Invalid training sizes").with_label(
+                format!("--max-training-size ({max_training_size}) is below --min-training-size ({min_training_size})"),
+                span,
+            ));
+        }
+        let num_probes = match options.num_probes {
+            Some(n) => non_negative(n, "num-probes", span)?,
+            None => 0,
+        };
+
         let config = VectorIndexConfiguration {
-            lazy: false,
+            lazy: options.lazy,
             metric: distance_metric,
-            encoding: VectorEncoding::None,
-            // Allow training with as few vectors as the centroid count so small
-            // test collections can be queried immediately.
-            min_training_size: centroids_val,
+            encoding,
+            min_training_size,
+            max_training_size,
+            num_probes,
             ..VectorIndexConfiguration::new(&field, dimensions as u32, centroids_val)
         };
 
@@ -123,7 +210,7 @@ impl VectorOperations {
                 .with_label(format!("{e}"), span))?;
 
         let updater = match index
-            .begin_update(usize::MAX)
+            .begin_update(ALL_PENDING)
             .map_err(|e| LabeledError::new("Failed to begin index update")
                 .with_label(format!("{e}"), span))?
         {
@@ -197,7 +284,7 @@ impl VectorOperations {
                 .with_label(format!("{e}"), span))?;
 
         let updater = match index
-            .begin_update(usize::MAX)
+            .begin_update(ALL_PENDING)
             .map_err(|e| LabeledError::new("Failed to begin index update")
                 .with_label(format!("{e}"), span))?
         {
@@ -617,6 +704,44 @@ mod tests {
     fn validate_limit_too_large() { assert!(validate_limit(20000).is_err()); }
     #[test]
     fn validate_limit_ok() { assert!(validate_limit(100).is_ok()); }
+
+    #[test]
+    fn encodings_are_parsed_case_insensitively() {
+        use couchbase_lite::ScalarQuantizerType as Sq;
+        assert!(matches!(parse_encoding("none", 384), Ok(VectorEncoding::None)));
+        assert!(matches!(parse_encoding("SQ8", 384), Ok(VectorEncoding::ScalarQuantizer(Sq::SQ8))));
+        assert!(matches!(parse_encoding(" sq6 ", 384), Ok(VectorEncoding::ScalarQuantizer(Sq::SQ6))));
+        assert!(matches!(parse_encoding("sq4", 384), Ok(VectorEncoding::ScalarQuantizer(Sq::SQ4))));
+        assert!(matches!(
+            parse_encoding("PQ:8x8", 384),
+            Ok(VectorEncoding::ProductQuantizer { subquantizers: 8, bits: 8 })
+        ));
+    }
+
+    #[test]
+    fn bad_encodings_say_what_is_wrong() {
+        let err = |v: &str, dims: i64| parse_encoding(v, dims).err().expect("should be rejected");
+        assert!(err("sq5", 384).contains("not an encoding"));
+        assert!(err("", 384).contains("not an encoding"));
+        assert!(err("pq", 384).contains("not an encoding"));
+        assert!(err("pq:8", 384).contains("pq:<subquantizers>x<bits>"));
+        assert!(err("pq:ax8", 384).contains("pq:<subquantizers>x<bits>"));
+        // the subquantizers must divide the dimensions, and there must be several
+        assert!(err("pq:7x8", 384).contains("multiple"));
+        assert!(err("pq:1x8", 384).contains("more than one"));
+        assert!(err("pq:0x8", 384).contains("more than one"));
+        // 4 to 12 bits
+        assert!(err("pq:8x3", 384).contains("4 to 12"));
+        assert!(err("pq:8x13", 384).contains("4 to 12"));
+        assert!(parse_encoding("pq:8x4", 384).is_ok() && parse_encoding("pq:8x12", 384).is_ok());
+    }
+
+    #[test]
+    fn sizes_must_not_be_negative() {
+        assert_eq!(non_negative(0, "x", Span::unknown()).unwrap(), 0);
+        assert_eq!(non_negative(1000, "x", Span::unknown()).unwrap(), 1000);
+        assert!(non_negative(-1, "x", Span::unknown()).is_err());
+    }
     #[test]
     fn parse_metric_known() {
         assert!(parse_metric(Some("cosine"), Span::unknown()).is_ok());
