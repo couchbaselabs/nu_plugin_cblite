@@ -4,7 +4,7 @@
 //! and managing binary data in Couchbase Lite databases.
 
 use crate::context::CblContext;
-use crate::ops::document_ops::{DocumentOperations, open_database};
+use crate::ops::document_ops::DocumentOperations;
 use crate::ops::operations::{DatabaseConnection, SuccessFormatter};
 use couchbase_lite::{Blob, ConcurrencyControl, FleeceReference};
 use nu_protocol::{LabeledError, PipelineData, Span};
@@ -139,11 +139,10 @@ impl BlobOperations {
         database
             .in_transaction(|db| {
                 let scope_result = db.scope(scope_name.clone())?;
-                let scope = scope_result.ok_or_else(|| couchbase_lite::Error::default())?;
+                let scope = scope_result.ok_or_else(couchbase_lite::Error::default)?;
 
                 let collection_result = scope.collection(collection_name.clone())?;
-                let mut collection =
-                    collection_result.ok_or_else(|| couchbase_lite::Error::default())?;
+                let collection = collection_result.ok_or_else(couchbase_lite::Error::default)?;
 
                 let mut doc = collection.get_document(document_id.as_str())?;
                 doc.mutable_properties()
@@ -185,7 +184,7 @@ impl BlobOperations {
     }
 
     /// Guess content type from file extension
-    fn guess_content_type(file_path: &PathBuf) -> String {
+    fn guess_content_type(file_path: &std::path::Path) -> String {
         let extension = file_path
             .extension()
             .and_then(|ext| ext.to_str())
@@ -243,11 +242,10 @@ impl BlobOperations {
         database
             .in_transaction(|db| {
                 let scope_result = db.scope(scope_name.clone())?;
-                let scope = scope_result.ok_or_else(|| couchbase_lite::Error::default())?;
+                let scope = scope_result.ok_or_else(couchbase_lite::Error::default)?;
 
                 let collection_result = scope.collection(collection_name.clone())?;
-                let mut collection =
-                    collection_result.ok_or_else(|| couchbase_lite::Error::default())?;
+                let collection = collection_result.ok_or_else(couchbase_lite::Error::default)?;
 
                 let mut doc = collection.get_document(document_id.as_str())?;
                 doc.mutable_properties().remove(property.as_str());
@@ -350,9 +348,6 @@ impl BlobOperations {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::context::CblContext;
-    use std::collections::HashMap;
-    use std::sync::{Arc, Mutex};
 
     #[test]
     fn test_guess_content_type() {

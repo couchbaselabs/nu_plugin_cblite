@@ -219,16 +219,15 @@ impl DocumentOperations {
     }
     /// Build appropriate query string based on current context
     fn build_documents_query(context: &CblContext) -> String {
-        if let Some(active_db_name) = &context.get_active() {
-            if let Some(db_info) = context.get_registered_databases().get(active_db_name) {
-                if let (Some(_scope), Some(_collection)) = (
-                    &*db_info.active_scope.lock().unwrap(),
-                    &*db_info.active_collection.lock().unwrap(),
-                ) {
-                    // For now, use simple query - collections may not be fully supported
-                    return "SELECT _id, * FROM _default".to_string();
-                }
-            }
+        if let Some(active_db_name) = &context.get_active()
+            && let Some(db_info) = context.get_registered_databases().get(active_db_name)
+            && let (Some(_scope), Some(_collection)) = (
+                &*db_info.active_scope.lock().unwrap(),
+                &*db_info.active_collection.lock().unwrap(),
+            )
+        {
+            // For now, use simple query - collections may not be fully supported
+            return "SELECT _id, * FROM _default".to_string();
         }
         "SELECT _id, * FROM _default".to_string()
     }
@@ -385,11 +384,10 @@ impl DocumentOperations {
             doc.set_properties(&props);
 
             let scope_result = db.scope(scope_name_clone.clone())?;
-            let scope = scope_result.ok_or_else(|| couchbase_lite::Error::default())?;
+            let scope = scope_result.ok_or_else(couchbase_lite::Error::default)?;
 
             let collection_result = scope.collection(collection_name_clone.clone())?;
-            let mut collection =
-                collection_result.ok_or_else(|| couchbase_lite::Error::default())?;
+            let collection = collection_result.ok_or_else(couchbase_lite::Error::default)?;
 
             collection.save_document_with_concurency_control(
                 &mut doc,
@@ -512,11 +510,10 @@ impl DocumentOperations {
             doc.set_properties(&props);
 
             let scope_result = db.scope(scope_name_clone.clone())?;
-            let scope = scope_result.ok_or_else(|| couchbase_lite::Error::default())?;
+            let scope = scope_result.ok_or_else(couchbase_lite::Error::default)?;
 
             let collection_result = scope.collection(collection_name_clone.clone())?;
-            let mut collection =
-                collection_result.ok_or_else(|| couchbase_lite::Error::default())?;
+            let collection = collection_result.ok_or_else(couchbase_lite::Error::default)?;
 
             collection.save_document_with_concurency_control(
                 &mut doc,
@@ -569,17 +566,16 @@ impl DocumentOperations {
         let collection_name_clone = collection_name.clone();
         let result = database.in_transaction(|db| {
             let scope_result = db.scope(scope_name_clone.clone())?;
-            let scope = scope_result.ok_or_else(|| couchbase_lite::Error::default())?;
+            let scope = scope_result.ok_or_else(couchbase_lite::Error::default)?;
 
             let collection_result = scope.collection(collection_name_clone.clone())?;
-            let mut collection =
-                collection_result.ok_or_else(|| couchbase_lite::Error::default())?;
+            let collection = collection_result.ok_or_else(couchbase_lite::Error::default)?;
 
             // Get the document first to check if it exists
-            let mut document = collection.get_document(&doc_id)?;
+            let document = collection.get_document(&doc_id)?;
 
             // Delete the document using the collection
-            collection.delete_document(&mut document)?;
+            collection.delete_document(&document)?;
 
             Ok(format!("Document '{}' removed successfully", doc_id))
         });
@@ -741,9 +737,7 @@ impl DocumentOperations {
         let result = database.in_transaction(|db| {
             let scope_name_clone = scope_name.clone();
             let collection_name_clone = collection_name.clone();
-            let scope_result = db
-                .scope(scope_name_clone.clone())
-                .map_err(|e| couchbase_lite::Error::from(e))?;
+            let scope_result = db.scope(scope_name_clone.clone())?;
 
             let scope = match scope_result {
                 Some(s) => s,
@@ -752,11 +746,9 @@ impl DocumentOperations {
                 }
             };
 
-            let collection_result = scope
-                .collection(collection_name_clone.clone())
-                .map_err(|e| couchbase_lite::Error::from(e))?;
+            let collection_result = scope.collection(collection_name_clone.clone())?;
 
-            let mut collection = match collection_result {
+            let collection = match collection_result {
                 Some(c) => c,
                 None => {
                     return Err(couchbase_lite::Error::default());
@@ -771,12 +763,10 @@ impl DocumentOperations {
                 // Set document properties
                 doc.set_properties(content);
 
-                collection
-                    .save_document_with_concurency_control(
-                        &mut doc,
-                        couchbase_lite::ConcurrencyControl::LastWriteWins,
-                    )
-                    .map_err(|e| couchbase_lite::Error::from(e))?;
+                collection.save_document_with_concurency_control(
+                    &mut doc,
+                    couchbase_lite::ConcurrencyControl::LastWriteWins,
+                )?;
             }
 
             Ok(())

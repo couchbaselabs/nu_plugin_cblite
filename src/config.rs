@@ -528,7 +528,7 @@ mod tests {
         let dir = cbm_dir("missing", &[]);
         assert!(try_config_from_dot_path(dir.clone()).unwrap().is_none());
         assert!(
-            first_found(&[dir.clone()], try_config_from_dot_path)
+            first_found(std::slice::from_ref(&dir), try_config_from_dot_path)
                 .unwrap()
                 .is_none()
         );
@@ -555,9 +555,7 @@ mod tests {
                 "[[syncs]]\nidentifier = \"x\"\nendpoint = \"ws://127.0.0.1:4984\"\n",
             )],
         );
-        let problem = try_config_from_dot_path(dir.clone())
-            .err()
-            .expect("an error");
+        let problem = try_config_from_dot_path(dir.clone()).expect_err("an error");
         assert!(
             problem.contains("Failed to parse the config file"),
             "{problem}"
@@ -568,16 +566,14 @@ mod tests {
             "the reason is given: {problem}"
         );
         // the search stops at the broken file
-        assert!(first_found(&[dir.clone()], try_config_from_dot_path).is_err());
+        assert!(first_found(std::slice::from_ref(&dir), try_config_from_dot_path).is_err());
         let _ = fs::remove_dir_all(dir);
     }
 
     #[test]
     fn an_unusable_credentials_file_is_an_error_too() {
         let dir = cbm_dir("creds", &[("credentials", "not toml at all = = =")]);
-        let problem = try_credentials_from_dot_path(dir.clone())
-            .err()
-            .expect("an error");
+        let problem = try_credentials_from_dot_path(dir.clone()).expect_err("an error");
         assert!(
             problem.contains("Failed to parse the credentials file"),
             "{problem}"

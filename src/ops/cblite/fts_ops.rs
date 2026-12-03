@@ -1,7 +1,7 @@
 //! Full-Text Search (FTS) operations for Couchbase Lite plugin
 
 use crate::context::CblContext;
-use crate::ops::operations::{DatabaseConnection, SuccessFormatter};
+use crate::ops::operations::DatabaseConnection;
 use couchbase_lite::index::FullTextIndexConfiguration;
 use nu_protocol::{LabeledError, PipelineData, Span, Value};
 

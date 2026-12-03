@@ -190,7 +190,7 @@ impl PluginCommand for CblEnvMaintenance {
         "Perform database maintenance operations"
     }
 
-    fn examples(&self) -> Vec<Example> {
+    fn examples(&self) -> Vec<Example<'_>> {
         vec![
             Example {
                 example: "cbl db maintenance compact",

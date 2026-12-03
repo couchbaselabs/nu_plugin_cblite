@@ -59,7 +59,7 @@ impl PluginCommand for CblQuery {
         "Execute a N1QL query against the current database"
     }
 
-    fn examples(&self) -> Vec<Example> {
+    fn examples(&self) -> Vec<Example<'_>> {
         vec![
             Example {
                 example: "cbl query 'SELECT * FROM _default WHERE type = \"user\"'",

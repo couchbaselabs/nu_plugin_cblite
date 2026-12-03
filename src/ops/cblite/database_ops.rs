@@ -6,9 +6,6 @@
 use crate::context::CblContext;
 use crate::ops::operations::SuccessFormatter;
 use nu_protocol::{LabeledError, PipelineData, Span};
-use std::collections::HashMap;
-use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
 
 /// Database management operations
 pub struct DatabaseOperations;

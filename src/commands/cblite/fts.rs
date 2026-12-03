@@ -58,7 +58,7 @@ impl PluginCommand for CblFtsIndexCreate {
         "Create a full-text search index on specified collections"
     }
 
-    fn examples(&self) -> Vec<Example> {
+    fn examples(&self) -> Vec<Example<'_>> {
         vec![
             Example {
                 description: "Create a basic FTS index on a collection",
@@ -141,7 +141,7 @@ impl PluginCommand for CblFtsIndexList {
         "List all full-text search indexes"
     }
 
-    fn examples(&self) -> Vec<Example> {
+    fn examples(&self) -> Vec<Example<'_>> {
         vec![
             Example {
                 description: "List all FTS indexes",
@@ -213,7 +213,7 @@ impl PluginCommand for CblFtsIndexDelete {
         "Delete a full-text search index"
     }
 
-    fn examples(&self) -> Vec<Example> {
+    fn examples(&self) -> Vec<Example<'_>> {
         vec![Example {
             description: "Delete an FTS index",
             example: "cbl fts index delete my_index",
@@ -309,7 +309,7 @@ impl PluginCommand for CblFtsSearch {
             .category(Category::Custom("cbl".into()))
     }
 
-    fn examples(&self) -> Vec<Example> {
+    fn examples(&self) -> Vec<Example<'_>> {
         vec![
             Example {
                 description: "Basic full-text search",
@@ -350,19 +350,17 @@ impl PluginCommand for CblFtsSearch {
         let context = plugin.get_context();
         let operation = FtsSearchOperation::new();
 
-        operation
-            .search(
-                &context,
-                &index_name,
-                &query,
-                scope.as_deref(),
-                collection.as_deref(),
-                limit.unwrap_or(100) as usize,
-                offset.unwrap_or(0) as usize,
-                highlight.unwrap_or(false),
-                ranking.as_deref(),
-                span,
-            )
-            .map(|result| result)
+        operation.search(
+            &context,
+            &index_name,
+            &query,
+            scope.as_deref(),
+            collection.as_deref(),
+            limit.unwrap_or(100) as usize,
+            offset.unwrap_or(0) as usize,
+            highlight.unwrap_or(false),
+            ranking.as_deref(),
+            span,
+        )
     }
 }

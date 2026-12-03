@@ -1,12 +1,11 @@
 //! Document expiration operations for CouchbaseLite plugin //! //! This module handles document expiration (TTL) functionality for automatic //! document cleanup and lifecycle management.
 
 use chrono::{DateTime, Duration as ChronoDuration, Utc};
-use couchbase_lite::{EncryptionAlgorithm, EncryptionKey, Timestamp};
+use couchbase_lite::Timestamp;
 use nu_protocol::{LabeledError, PipelineData, Record, Span, Value};
 use std::time::Duration;
 
 use crate::context::CblContext;
-use crate::ops::document_ops::DocumentOperations;
 use crate::ops::operations::{DatabaseConnection, SuccessFormatter};
 
 /// Document expiration management operations
@@ -46,7 +45,7 @@ impl ExpirationOperations {
             LabeledError::new("Failed to get collection")
                 .with_label(format!("Collection error: {}", e), span)
         })?;
-        let mut collection = collection_result.unwrap();
+        let collection = collection_result.unwrap();
 
         // Get the document first
         let mut document = collection.get_document(&doc_id).map_err(|e| {
@@ -86,8 +85,6 @@ impl ExpirationOperations {
         Ok(SuccessFormatter::simple(&message, span))
     }
 
-    /// Get expiration time for a document
-
     /// Get expiration time for a document with optional database parameters
     pub fn get_expiration_with_params(
         context: &CblContext,
@@ -122,7 +119,7 @@ impl ExpirationOperations {
         let collection = collection_result.unwrap();
 
         // Get the document
-        let document = collection.get_document(&doc_id).map_err(|e| {
+        let _document = collection.get_document(&doc_id).map_err(|e| {
             LabeledError::new("Failed to get document")
                 .with_label(format!("Database error: {}", e), span)
         })?;
@@ -186,7 +183,7 @@ impl ExpirationOperations {
             LabeledError::new("Failed to get collection")
                 .with_label(format!("Collection error: {}", e), span)
         })?;
-        let mut collection = collection_result.unwrap();
+        let collection = collection_result.unwrap();
 
         // Get the document first
         let mut document = collection.get_document(&doc_id).map_err(|e| {

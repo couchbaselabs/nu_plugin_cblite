@@ -1,6 +1,5 @@
 use crate::CouchbaseLitePlugin;
 use crate::context::CblContext;
-use crate::ops::database_ops::DatabaseOperations;
 use nu_plugin::{EngineInterface, EvaluatedCall, PluginCommand};
 use nu_protocol::{Category, LabeledError, PipelineData, Signature, Span, SyntaxShape};
 use std::path::PathBuf;
@@ -76,7 +75,8 @@ pub fn initialize_from_config(
     let active = context
         .get_active()
         .expect("There should be an active database");
-    context.use_database(active.as_str());
+    // A fresh config has no registered database (the active name is empty): that is not an error.
+    let _ = context.use_database(active.as_str());
 
     Ok(nu_protocol::PipelineData::Value(
         nu_protocol::Value::nothing(span),

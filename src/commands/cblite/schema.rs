@@ -80,7 +80,7 @@ impl PluginCommand for CblSchemaExport {
         "Export database schema including scopes, collections, and indexes"
     }
 
-    fn examples(&self) -> Vec<Example> {
+    fn examples(&self) -> Vec<Example<'_>> {
         vec![
             Example {
                 example: "cbl schema export",
@@ -206,7 +206,7 @@ impl PluginCommand for CblSchemaImport {
         "Import database schema from a file"
     }
 
-    fn examples(&self) -> Vec<Example> {
+    fn examples(&self) -> Vec<Example<'_>> {
         vec![
             Example {
                 example: "cbl schema import schema.json",
@@ -312,16 +312,14 @@ fn collect_schema_data(
 
         for collection_name in collections {
             // Get indexes for this collection - using get_index_names from collection
-            let mut indexes_data = Vec::new();
-
             // For now, we'll create basic index data structure
             // In a real implementation, you would get actual index information
-            indexes_data.push(IndexData {
+            let indexes_data = vec![IndexData {
                 name: "default_index".to_string(),   // Placeholder
                 expression: "[\".id\"]".to_string(), // Placeholder
                 condition: None,
                 index_type: "value".to_string(),
-            });
+            }];
 
             collections_data.push(CollectionData {
                 name: collection_name,
@@ -434,21 +432,19 @@ fn get_database_for_import(
                 // Create database configuration
                 let config = couchbase_lite::DatabaseConfiguration {
                     directory: std::path::Path::new(&path),
-                    encryption_key: encryption_key
-                        .map(|_k| {
-                            #[cfg(feature = "enterprise")]
-                            {
-                                couchbase_lite::EncryptionKey::new_from_password(
-                                    couchbase_lite::EncryptionAlgorithm::AES256,
-                                    _k.as_str(),
-                                )
-                            }
-                            #[cfg(not(feature = "enterprise"))]
-                            {
-                                None
-                            }
-                        })
-                        .flatten(),
+                    encryption_key: encryption_key.and_then(|_k| {
+                        #[cfg(feature = "enterprise")]
+                        {
+                            couchbase_lite::EncryptionKey::new_from_password(
+                                couchbase_lite::EncryptionAlgorithm::AES256,
+                                _k.as_str(),
+                            )
+                        }
+                        #[cfg(not(feature = "enterprise"))]
+                        {
+                            None
+                        }
+                    }),
                 };
 
                 // Open database with the provided configuration

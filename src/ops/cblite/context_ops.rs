@@ -84,19 +84,19 @@ impl ContextOperations {
         }
 
         // Check if we have an active scope
-        if let Some(active_db_name) = &context.get_active() {
-            if let Some(db_info) = context.get_registered_databases().get(active_db_name) {
-                let scope = db_info.active_scope.lock().unwrap();
-                if scope.is_none() {
-                    return Err(LabeledError::new("No active scope")
-                        .with_label("Use 'cbl-cbm scope <name>' to set a scope", span));
-                }
+        if let Some(active_db_name) = &context.get_active()
+            && let Some(db_info) = context.get_registered_databases().get(active_db_name)
+        {
+            let scope = db_info.active_scope.lock().unwrap();
+            if scope.is_none() {
+                return Err(LabeledError::new("No active scope")
+                    .with_label("Use 'cbl-cbm scope <name>' to set a scope", span));
+            }
 
-                let collection = db_info.active_collection.lock().unwrap();
-                if collection.is_none() {
-                    return Err(LabeledError::new("No active collection")
-                        .with_label("Use 'cbl-cbm collection <name>' to set a collection", span));
-                }
+            let collection = db_info.active_collection.lock().unwrap();
+            if collection.is_none() {
+                return Err(LabeledError::new("No active collection")
+                    .with_label("Use 'cbl-cbm collection <name>' to set a collection", span));
             }
         }
 

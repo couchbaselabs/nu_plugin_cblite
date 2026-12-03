@@ -24,7 +24,7 @@ impl PluginCommand for CbmEnv {
         "Show current Couchbase Mobile context"
     }
 
-    fn examples(&self) -> Vec<Example> {
+    fn examples(&self) -> Vec<Example<'_>> {
         vec![Example {
             example: "cbm-env",
             description: "Show current Couchbase Mobile context",
@@ -70,7 +70,7 @@ impl PluginCommand for CbmEnvRegisterCBL {
         "Register a Couchbase Lite database"
     }
 
-    fn examples(&self) -> Vec<Example> {
+    fn examples(&self) -> Vec<Example<'_>> {
         vec![Example {
             example: "cbm-env register cbl mydb /path/to/database.cblite2",
             description: "Register a database with name 'mydb'",
@@ -148,7 +148,7 @@ impl PluginCommand for CbmEnvUnregisterCBL {
         "Unregister a Couchbase Lite database"
     }
 
-    fn examples(&self) -> Vec<Example> {
+    fn examples(&self) -> Vec<Example<'_>> {
         vec![Example {
             example: "cbl-env unregister cbl mydb",
             description: "Unregister database 'mydb'",
@@ -191,7 +191,7 @@ impl PluginCommand for CbmEnvList {
         "List registered Couchbase Lite databases, Sync Gateways and Capella AppServices"
     }
 
-    fn examples(&self) -> Vec<Example> {
+    fn examples(&self) -> Vec<Example<'_>> {
         vec![Example {
             example: "cbm-env list",
             description: "List all registered databases",
@@ -230,7 +230,7 @@ impl PluginCommand for CbmEnvUseCBL {
         "Use a registered Couchbase Lite database"
     }
 
-    fn examples(&self) -> Vec<Example> {
+    fn examples(&self) -> Vec<Example<'_>> {
         vec![Example {
             example: "cbl-cbm use cbl mydb",
             description: "Switch to database 'mydb'",
@@ -274,7 +274,7 @@ impl PluginCommand for CbmEnvScopeCBL {
         "Set current scope context"
     }
 
-    fn examples(&self) -> Vec<Example> {
+    fn examples(&self) -> Vec<Example<'_>> {
         vec![Example {
             example: "cbm-env scope _default",
             description: "Set current scope to '_default'",
@@ -318,7 +318,7 @@ impl PluginCommand for CbmEnvCollectionCBL {
         "Set current collection context"
     }
 
-    fn examples(&self) -> Vec<Example> {
+    fn examples(&self) -> Vec<Example<'_>> {
         vec![Example {
             example: "cbm-env collection _default",
             description: "Set current collection to '_default'",
@@ -366,7 +366,7 @@ impl PluginCommand for CbmEnvUseSync {
         "Use a registered sync"
     }
 
-    fn examples(&self) -> Vec<Example> {
+    fn examples(&self) -> Vec<Example<'_>> {
         vec![Example {
             example: "cbm-env use sync travel-sample",
             description: "Switch to sync 'travel-sample'",

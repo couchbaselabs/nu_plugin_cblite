@@ -180,8 +180,7 @@ impl VectorOperations {
     /// Each record has:
     ///   - `index`  : int    — position in the updater (pass back to `update_index`)
     ///   - `value`  : any    — the document field expression result (the raw value
-    ///                         CBL needs a vector for, e.g. a text string or existing
-    ///                         partial embedding)
+    ///     CBL needs a vector for, e.g. a text string or existing partial embedding)
     ///
     /// The updater is opened and immediately closed (without calling `finish`),
     /// so the entries remain pending. The next `begin_update` call on the same

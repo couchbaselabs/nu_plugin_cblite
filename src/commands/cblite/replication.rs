@@ -42,7 +42,7 @@ impl PluginCommand for CblReplication {
         "Manage database replication with specified sync target, direction, and collections"
     }
 
-    fn examples(&self) -> Vec<Example> {
+    fn examples(&self) -> Vec<Example<'_>> {
         vec![
             Example {
                 example: "cbl replication both my-db --target mysync --continuous --heartbeat 30 --auto-purge 'myscope:mycollection'",
@@ -96,22 +96,18 @@ impl PluginCommand for CblReplication {
             crate::conflict::parse_choice(call.get_flag_value("conflict-resolver"), call.head)?;
 
         // Parse trusted certificates if provided
-        let trusted_certs = if let Some(certs_str) = trusted_certs_str {
-            Some(
-                certs_str
-                    .split(',')
-                    .map(|s| s.trim().to_string())
-                    .collect::<Vec<String>>(),
-            )
-        } else {
-            None
-        };
+        let trusted_certs = trusted_certs_str.map(|certs_str| {
+            certs_str
+                .split(',')
+                .map(|s| s.trim().to_string())
+                .collect::<Vec<String>>()
+        });
 
         let context = plugin.get_context();
 
         // Start replication
         replication_ops::ReplicationOperations::start_replication_with_params(
-            &engine,
+            engine,
             &context,
             target_name,
             admin_target_name,
@@ -170,7 +166,7 @@ impl PluginCommand for CblReplicationDb {
         "Manage database-to-database replication with specified target database, direction, and collections"
     }
 
-    fn examples(&self) -> Vec<Example> {
+    fn examples(&self) -> Vec<Example<'_>> {
         vec![
             Example {
                 example: "cbl replication-db target-db both --continuous --heartbeat 30 --auto-purge 'myscope:mycollection'",
@@ -221,7 +217,7 @@ impl PluginCommand for CblReplicationDb {
         let context = plugin.get_context();
 
         replication_ops::ReplicationOperations::start_db_replication_with_params(
-            &engine,
+            engine,
             &context,
             target_name,
             direction,
@@ -267,7 +263,7 @@ impl PluginCommand for CblReplicationStop {
         "Stop a background replication by ID"
     }
 
-    fn examples(&self) -> Vec<Example> {
+    fn examples(&self) -> Vec<Example<'_>> {
         vec![Example {
             example: "cbl replication stop my-target-1700000000000",
             description: "Stop the replication with the given ID",
@@ -414,7 +410,7 @@ impl PluginCommand for CblReplicationWatch {
         "Start a replication and stream document and status events as a list"
     }
 
-    fn examples(&self) -> Vec<Example> {
+    fn examples(&self) -> Vec<Example<'_>> {
         vec![Example {
             example: "cbl replication watch https://my.sg.host/db _default._default --continuous | first 10",
             description: "Stream the first 10 replication events from a Sync Gateway endpoint",
@@ -552,7 +548,7 @@ impl PluginCommand for CblReplicationListen {
         "Start a P2P listener and stream connection events (enterprise only)"
     }
 
-    fn examples(&self) -> Vec<Example> {
+    fn examples(&self) -> Vec<Example<'_>> {
         vec![
             Example {
                 example: "cbl listener start 4984 _default._default",
@@ -667,7 +663,7 @@ impl PluginCommand for CblReplicationListenBg {
         "Start a background P2P listener and return its ID (enterprise only)"
     }
 
-    fn examples(&self) -> Vec<Example> {
+    fn examples(&self) -> Vec<Example<'_>> {
         vec![
             Example {
                 example: "cbl listener start-bg 4984 _default._default",
@@ -744,7 +740,7 @@ impl PluginCommand for CblReplicationListenStop {
         "Stop a background P2P listener by ID (enterprise only)"
     }
 
-    fn examples(&self) -> Vec<Example> {
+    fn examples(&self) -> Vec<Example<'_>> {
         vec![Example {
             example: "cbl listener stop listener-4984-1700000000000",
             description: "Stop the listener with the given ID",
@@ -786,7 +782,7 @@ impl PluginCommand for CblReplicationListenList {
         "List all background P2P listeners (enterprise only)"
     }
 
-    fn examples(&self) -> Vec<Example> {
+    fn examples(&self) -> Vec<Example<'_>> {
         vec![Example {
             example: "cbl listener list",
             description: "Show all active background listeners with their port, collections, and connection counts",
@@ -825,7 +821,7 @@ impl PluginCommand for CblReplicationList {
         "List all replications currently running in the background"
     }
 
-    fn examples(&self) -> Vec<Example> {
+    fn examples(&self) -> Vec<Example<'_>> {
         vec![Example {
             example: "cbl replication list",
             description: "Show all active background replications",

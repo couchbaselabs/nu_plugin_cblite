@@ -38,7 +38,7 @@ impl PluginCommand for CblVectorIndexCreate {
         "Create a vector index for similarity search (add --lazy to fill it yourself)"
     }
 
-    fn examples(&self) -> Vec<Example> {
+    fn examples(&self) -> Vec<Example<'_>> {
         vec![
             Example {
                 example: "cbl vector index create embed_idx embedding 384",
@@ -157,7 +157,7 @@ impl PluginCommand for CblVectorIndexUpdate {
         "Feed computed vectors into a lazy vector index"
     }
 
-    fn examples(&self) -> Vec<Example> {
+    fn examples(&self) -> Vec<Example<'_>> {
         vec![Example {
             example: r#"[[id, vector]; ["doc1", [0.1, 0.2, 0.3]] ["doc2", [0.4, 0.5, 0.6]]] | cbl vector index update embed_idx"#,
             description: "Feed two pre-computed vectors into the index",
@@ -251,7 +251,7 @@ impl PluginCommand for CblVectorSearch {
         "Search for nearest neighbours using APPROX_VECTOR_DISTANCE"
     }
 
-    fn examples(&self) -> Vec<Example> {
+    fn examples(&self) -> Vec<Example<'_>> {
         vec![
             Example {
                 example: "cbl vector search '[0.1, 0.2, 0.3]' embedding 10",
@@ -349,7 +349,7 @@ impl PluginCommand for CblVectorIndexPending {
         "List entries that need vectors computed for a lazy vector index"
     }
 
-    fn examples(&self) -> Vec<Example> {
+    fn examples(&self) -> Vec<Example<'_>> {
         vec![
             Example {
                 example: "cbl vector index pending embed_idx",
@@ -429,7 +429,7 @@ impl PluginCommand for CblVectorIndexList {
         "List all indexes in the current collection"
     }
 
-    fn examples(&self) -> Vec<Example> {
+    fn examples(&self) -> Vec<Example<'_>> {
         vec![Example {
             example: "cbl vector index list",
             description: "List all indexes in the current collection",
@@ -500,7 +500,7 @@ impl PluginCommand for CblVectorIndexDelete {
         "Delete a vector index from the current collection"
     }
 
-    fn examples(&self) -> Vec<Example> {
+    fn examples(&self) -> Vec<Example<'_>> {
         vec![Example {
             example: "cbl vector index delete embed_idx",
             description: "Delete the 'embed_idx' vector index",

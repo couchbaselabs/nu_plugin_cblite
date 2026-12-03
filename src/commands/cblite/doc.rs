@@ -58,7 +58,7 @@ impl PluginCommand for CblDocGet {
         "Get a document by ID from the current collection"
     }
 
-    fn examples(&self) -> Vec<Example> {
+    fn examples(&self) -> Vec<Example<'_>> {
         vec![Example {
             example: "cbl doc get doc123",
             description: "Get document with ID 'doc123'",
@@ -163,7 +163,7 @@ impl PluginCommand for CblDocUpsert {
         "Create or update a document in the current collection"
     }
 
-    fn examples(&self) -> Vec<Example> {
+    fn examples(&self) -> Vec<Example<'_>> {
         vec![
             Example {
                 example: "cbl doc upsert doc123 {name: 'John', age: 30}",
@@ -283,7 +283,7 @@ impl PluginCommand for CblDocRemove {
         "Remove a document by ID from the current collection"
     }
 
-    fn examples(&self) -> Vec<Example> {
+    fn examples(&self) -> Vec<Example<'_>> {
         vec![Example {
             example: "cbl doc remove doc123",
             description: "Remove document with ID 'doc123'",
@@ -382,7 +382,7 @@ impl PluginCommand for CblDocs {
         "List documents in the current collection"
     }
 
-    fn examples(&self) -> Vec<Example> {
+    fn examples(&self) -> Vec<Example<'_>> {
         vec![
             Example {
                 example: "cbl docs",
@@ -479,7 +479,7 @@ impl PluginCommand for CblDocExist {
         "Check if a document exists by ID"
     }
 
-    fn examples(&self) -> Vec<Example> {
+    fn examples(&self) -> Vec<Example<'_>> {
         vec![
             Example {
                 example: "cbl doc exist doc123",
@@ -584,7 +584,7 @@ impl PluginCommand for CblDocInsert {
         "Insert a new document (fails if document already exists)"
     }
 
-    fn examples(&self) -> Vec<Example> {
+    fn examples(&self) -> Vec<Example<'_>> {
         vec![
             Example {
                 example: "cbl doc insert doc123 {name: 'John', age: 30}",
@@ -699,7 +699,7 @@ impl PluginCommand for CblDocImport {
         "Import documents from a list of records"
     }
 
-    fn examples(&self) -> Vec<Example> {
+    fn examples(&self) -> Vec<Example<'_>> {
         vec![
             Example {
                 example: "[{id: 'doc1', name: 'John'}, {id: 'doc2', name: 'Jane'}] | cbl doc import",

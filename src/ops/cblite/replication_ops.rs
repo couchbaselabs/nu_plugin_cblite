@@ -6,34 +6,29 @@
 use crate::active_replication::ActiveReplication;
 use crate::context::CblContext;
 use crate::ops::operations::SuccessFormatter;
-use couchbase_lite::collection::CollectionChangeListener;
 #[cfg(feature = "enterprise")]
 use couchbase_lite::database::{EncryptionAlgorithm, EncryptionKey};
 use couchbase_lite::{
     Database, DatabaseConfiguration, Direction, ReplicatedDocumentListener, Replicator,
-    ReplicatorActivityLevel, ReplicatorChangeListener, ReplicatorProgress, ReplicatorStatus,
+    ReplicatorActivityLevel, ReplicatorChangeListener,
 };
 #[cfg(feature = "enterprise")]
 use couchbase_lite::{ListenerConfiguration, UrlEndpointListener};
 use nu_plugin::{EngineInterface, EvaluatedCall};
-use nu_protocol::{LabeledError, PipelineData, ShellError, SignalAction, Span, Value, record};
+use nu_protocol::{LabeledError, PipelineData, ShellError, Span, Value};
 use std::collections::HashMap;
-use std::fmt::format;
-use std::io::{Write, stdin, stdout};
+use std::io::{Write, stdout};
 use std::path::Path;
 use std::sync::{Arc, Mutex, mpsc};
 use std::thread;
 use std::time::{Duration, SystemTime};
 
-use chrono::Utc;
 use crossterm::event::{
     DisableBracketedPaste, DisableFocusChange, DisableMouseCapture, EnableBracketedPaste,
-    EnableMouseCapture, Event, KeyCode, KeyEventKind, KeyModifiers, MouseEvent, MouseEventKind,
-    poll,
+    EnableMouseCapture,
 };
 use log::info;
 use std::io::stderr;
-use std::thread::sleep;
 
 /// Terminal management
 
@@ -112,20 +107,20 @@ impl EventTypeFilter {
     /// Enable capturing of all events allowed by this filter.
     /// Call [`DeferredConsoleRestore::restore`] when done capturing events to restore
     /// console state
-    fn enable_events(&self, span: Span) -> Result<DeferredConsoleRestore, ShellError> {
+    fn enable_events(&self, _span: Span) -> Result<DeferredConsoleRestore, ShellError> {
         if self.listen_mouse {
             crossterm::execute!(stdout(), EnableMouseCapture)
-                .map_err(|err| LabeledError::new("err, span, None"))?;
+                .map_err(|_err| LabeledError::new("err, span, None"))?;
         }
 
         if self.listen_paste {
             crossterm::execute!(stdout(), EnableBracketedPaste)
-                .map_err(|err| LabeledError::new("err, span, None"))?;
+                .map_err(|_err| LabeledError::new("err, span, None"))?;
         }
 
         if self.listen_focus {
             crossterm::execute!(stdout(), crossterm::event::EnableFocusChange)
-                .map_err(|err| LabeledError::new("err, span, None"))?;
+                .map_err(|_err| LabeledError::new("err, span, None"))?;
         }
 
         Ok(DeferredConsoleRestore {
@@ -262,7 +257,7 @@ impl ReplicationOperations {
             use std::path::Path;
 
             #[cfg(feature = "enterprise")]
-            let encryption_key = if let (Some(key)) = (_encryption_key.clone()) {
+            let _encryption_key = if let Some(key) = _encryption_key.clone() {
                 EncryptionKey::new_from_password(EncryptionAlgorithm::AES256, key.as_str())
             } else {
                 None
@@ -369,7 +364,7 @@ impl ReplicationOperations {
             )?;
 
             // Create and start replicator
-            let mut replicator =
+            let replicator =
                 couchbase_lite::Replicator::new(config, Self::create_replication_context())
                     .map_err(|e| {
                         LabeledError::new(format!("Failed to create replicator: {}", e))
@@ -415,7 +410,7 @@ impl ReplicationOperations {
                 }
                 docs.iter().for_each(|doc| eprintln!("Syncing {}", doc.id))
             });
-            let mut replicator = replicator.add_change_listener(callback);
+            let replicator = replicator.add_change_listener(callback);
             let mut replicator = replicator.add_document_listener(doc_callback);
 
             replicator.start(false);
@@ -452,7 +447,7 @@ impl ReplicationOperations {
         let auth = Self::create_authenticator(&sync_info);
 
         // Extract endpoint URL before moving endpoint
-        let endpoint_url = endpoint.url.as_ref().map(|u| u.clone()).unwrap_or_default();
+        let endpoint_url = endpoint.url.clone().unwrap_or_default();
 
         // Load SSL certificates from parameters or config
         let (pinned_cert_data, trusted_certs_data, accept_self_signed_certs) =
@@ -547,8 +542,8 @@ impl ReplicationOperations {
         target_url: Option<String>,
         target_username: Option<String>,
         target_password: Option<String>,
-        pinned_cert: Option<String>,
-        trusted_certs: Option<Vec<String>>,
+        _pinned_cert: Option<String>,
+        _trusted_certs: Option<Vec<String>>,
         accept_self_signed: bool,
         client_cert: Option<ClientCertFiles>,
         conflict: Option<crate::conflict::ConflictChoice>,
@@ -714,10 +709,10 @@ impl ReplicationOperations {
             }
         });
 
-        let mut replicator =
+        let replicator =
             couchbase_lite::Replicator::new(config, Self::create_replication_context())
                 .map_err(|e| LabeledError::new(format!("Failed to create replicator: {}", e)))?;
-        let mut replicator = replicator.add_change_listener(status_cb);
+        let replicator = replicator.add_change_listener(status_cb);
         let mut replicator = replicator.add_document_listener(doc_cb);
         replicator.start(false);
 
@@ -868,7 +863,7 @@ impl ReplicationOperations {
             use std::path::Path;
 
             #[cfg(feature = "enterprise")]
-            let encryption_key = if let (Some(key)) = (_encryption_key.clone()) {
+            let _encryption_key = if let Some(key) = _encryption_key.clone() {
                 EncryptionKey::new_from_password(EncryptionAlgorithm::AES256, key.as_str())
             } else {
                 None
@@ -898,7 +893,7 @@ impl ReplicationOperations {
             use std::path::Path;
 
             #[cfg(feature = "enterprise")]
-            let encryption_key = if let (Some(key)) = (_target_encryption_key.clone()) {
+            let _encryption_key = if let Some(key) = _target_encryption_key.clone() {
                 EncryptionKey::new_from_password(EncryptionAlgorithm::AES256, key.as_str())
             } else {
                 None
@@ -921,7 +916,7 @@ impl ReplicationOperations {
             let target_db_info = Self::get_database_info(context, &target)?;
 
             #[cfg(feature = "enterprise")]
-            let encryption_key = if let (Some(key)) = (target_db_info.encryption_key.clone()) {
+            let _encryption_key = if let Some(key) = target_db_info.encryption_key.clone() {
                 EncryptionKey::new_from_password(EncryptionAlgorithm::AES256, key.as_str())
             } else {
                 None
@@ -1270,7 +1265,7 @@ impl ReplicationOperations {
     fn create_database_endpoint(database: &couchbase_lite::Database) -> couchbase_lite::Endpoint {
         #[cfg(feature = "enterprise")]
         {
-            couchbase_lite::Endpoint::new_with_local_db(&database)
+            couchbase_lite::Endpoint::new_with_local_db(database)
         }
         #[cfg(not(feature = "enterprise"))]
         {
@@ -1397,8 +1392,8 @@ impl ReplicationOperations {
             authenticator: auth,
             proxy: None,
             headers: std::collections::HashMap::new(),
-            pinned_server_certificate: pinned_server_certificate,
-            trusted_root_certificates: trusted_root_certificates,
+            pinned_server_certificate,
+            trusted_root_certificates,
             channels: couchbase_lite::MutableArray::default(),
             document_ids: couchbase_lite::MutableArray::default(),
             accept_parent_domain_cookies: false,
@@ -1409,7 +1404,7 @@ impl ReplicationOperations {
 
     /// Create database-to-database replication configuration
     fn create_db_replication_config(
-        source_database: couchbase_lite::Database,
+        _source_database: couchbase_lite::Database,
         endpoint: couchbase_lite::Endpoint,
         direction: &str,
         continuous: bool,
@@ -1621,20 +1616,20 @@ impl ReplicationOperations {
                 }
 
                 // Enforce deadline for non-continuous replications.
-                if let Some(dl) = deadline {
-                    if std::time::Instant::now() >= dl {
-                        let mut r = replicator.lock().unwrap();
-                        let _ = r.stop(Some(10));
-                        break;
-                    }
+                if let Some(dl) = deadline
+                    && std::time::Instant::now() >= dl
+                {
+                    let mut r = replicator.lock().unwrap();
+                    let _ = r.stop(Some(10));
+                    break;
                 }
 
                 let activity = replicator.lock().unwrap().status().activity;
                 match activity {
-                    ReplicatorActivityLevel::Stopped | ReplicatorActivityLevel::Offline => {
-                        if !continuous {
-                            break;
-                        }
+                    ReplicatorActivityLevel::Stopped | ReplicatorActivityLevel::Offline
+                        if !continuous =>
+                    {
+                        break;
                     }
                     _ => {}
                 }
@@ -2048,8 +2043,6 @@ impl ReplicationOperations {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crossterm::event::read;
-    use std::io;
 
     #[test]
     fn test_validate_direction() {

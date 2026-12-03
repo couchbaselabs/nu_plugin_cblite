@@ -125,7 +125,7 @@ impl PluginCommand for CblEnvCollectionCreate {
         "Create a new collection in the specified scope"
     }
 
-    fn examples(&self) -> Vec<Example> {
+    fn examples(&self) -> Vec<Example<'_>> {
         vec![Example {
             example: "cbl collection create _default mycollection",
             description: "Create collection 'mycollection' in scope '_default'",
@@ -171,7 +171,7 @@ impl PluginCommand for CblEnvCollectionDelete {
         "Delete a collection from the specified scope"
     }
 
-    fn examples(&self) -> Vec<Example> {
+    fn examples(&self) -> Vec<Example<'_>> {
         vec![Example {
             example: "cbl collection delete _default mycollection",
             description: "Delete collection 'mycollection' from scope '_default'",
@@ -217,7 +217,7 @@ impl PluginCommand for CblEnvCollectionExist {
         "Verify if a collection from the specified scope exists"
     }
 
-    fn examples(&self) -> Vec<Example> {
+    fn examples(&self) -> Vec<Example<'_>> {
         vec![Example {
             example: "cbl collection exist _default mycollection",
             description: "Verify if collection 'mycollection' from scope '_default' exists",
@@ -228,7 +228,7 @@ impl PluginCommand for CblEnvCollectionExist {
     fn run(
         &self,
         plugin: &Self::Plugin,
-        engine: &nu_plugin::EngineInterface,
+        _engine: &nu_plugin::EngineInterface,
         call: &EvaluatedCall,
         _input: PipelineData,
     ) -> Result<PipelineData, LabeledError> {

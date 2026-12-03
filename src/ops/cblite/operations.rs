@@ -4,8 +4,6 @@
 //! operation modules to reduce code duplication and improve maintainability.
 
 use crate::context::CblContext;
-use couchbase_lite::collection::Collection;
-use couchbase_lite::scope::Scope;
 use couchbase_lite::{Database, DatabaseConfiguration, EncryptionAlgorithm, EncryptionKey};
 use nu_protocol::{LabeledError, PipelineData, Span, Value};
 use std::path::Path;

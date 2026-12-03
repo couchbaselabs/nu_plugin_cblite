@@ -57,7 +57,7 @@ impl PluginCommand for CblDocSetExpiration {
         "Set expiration time for a document"
     }
 
-    fn examples(&self) -> Vec<Example> {
+    fn examples(&self) -> Vec<Example<'_>> {
         vec![
             Example {
                 example: "cbl doc set-expiration doc123 30d",
@@ -177,7 +177,7 @@ impl PluginCommand for CblDocGetExpiration {
         "Get expiration time for a document"
     }
 
-    fn examples(&self) -> Vec<Example> {
+    fn examples(&self) -> Vec<Example<'_>> {
         vec![Example {
             example: "cbl doc get-expiration doc123",
             description: "Get expiration time for document 'doc123'",
@@ -264,7 +264,7 @@ impl PluginCommand for CblDocRemoveExpiration {
         "Remove expiration from a document (make it never expire)"
     }
 
-    fn examples(&self) -> Vec<Example> {
+    fn examples(&self) -> Vec<Example<'_>> {
         vec![Example {
             example: "cbl doc remove-expiration doc123",
             description: "Remove expiration from document 'doc123'",

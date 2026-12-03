@@ -1,3 +1,18 @@
+// Lints silenced on purpose, so that `cargo clippy -- -D warnings` can gate CI:
+// - too_many_arguments, result_large_err, type_complexity: the ops layer mirrors the command flags
+//   one to one, and LabeledError is large by design (nushell's type).
+// - ambiguous_glob_reexports: the Sync Gateway / App Services modules are generated from OpenAPI
+//   specs, and several specs define the same command names.
+// - dead_code: a number of helpers in ops/ are not called yet (listed by `cargo clippy` without this
+//   line); delete them or wire them up before removing the allow.
+#![allow(
+    clippy::too_many_arguments,
+    clippy::result_large_err,
+    clippy::type_complexity,
+    ambiguous_glob_reexports,
+    dead_code
+)]
+
 #[cfg(feature = "enterprise")]
 pub mod active_listener;
 pub mod active_replication;
@@ -171,16 +186,22 @@ impl CouchbaseLitePlugin {
         }
     }
 
-    pub fn get_context(&self) -> MutexGuard<CblContext> {
+    pub fn get_context(&self) -> MutexGuard<'_, CblContext> {
         self.context.lock().unwrap()
     }
 
-    pub fn get_context_mut(&self) -> MutexGuard<CblContext> {
+    pub fn get_context_mut(&self) -> MutexGuard<'_, CblContext> {
         self.context.lock().unwrap()
     }
 
     pub fn get_plugin_status(&self) -> bool {
         let context = self.get_context();
         context.initialized()
+    }
+}
+
+impl Default for CouchbaseLitePlugin {
+    fn default() -> Self {
+        Self::new()
     }
 }

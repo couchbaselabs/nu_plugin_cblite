@@ -192,7 +192,7 @@ ONNX models run on the CPU with tract; .tflite models run with LiteRT and need a
             .category(Category::Database)
     }
 
-    fn examples(&self) -> Vec<Example> {
+    fn examples(&self) -> Vec<Example<'_>> {
         vec![
             Example {
                 description: "Register a stub model (always returns {score: 1.0})",
@@ -290,10 +290,10 @@ ONNX models run on the CPU with tract; .tflite models run with LiteRT and need a
                 register_predictive_model(&name, Handle(registered));
             }
 
-            return Ok(PipelineData::Value(
+            Ok(PipelineData::Value(
                 Value::string(format!("Registered predictive model '{name}'"), span),
                 None,
-            ));
+            ))
         }
 
         #[cfg(not(feature = "enterprise"))]
@@ -326,7 +326,7 @@ impl PluginCommand for CblPredictionUnregister {
             .category(Category::Database)
     }
 
-    fn examples(&self) -> Vec<Example> {
+    fn examples(&self) -> Vec<Example<'_>> {
         vec![Example {
             description: "Unregister the 'sentiment' model",
             example: "cbl prediction unregister sentiment",
@@ -348,10 +348,10 @@ impl PluginCommand for CblPredictionUnregister {
             let name: String = call.req(0)?;
             lock_registry().remove(&name);
             unregister_predictive_model(&name);
-            return Ok(PipelineData::Value(
+            Ok(PipelineData::Value(
                 Value::string(format!("Unregistered predictive model '{name}'"), span),
                 None,
-            ));
+            ))
         }
 
         #[cfg(not(feature = "enterprise"))]
@@ -400,7 +400,7 @@ model's input field)."
             .category(Category::Database)
     }
 
-    fn examples(&self) -> Vec<Example> {
+    fn examples(&self) -> Vec<Example<'_>> {
         vec![
             Example {
                 description: "Score a ticket: days open, replies, VIP",
@@ -466,7 +466,7 @@ model's input field)."
             let output = model
                 .run(&numbers)
                 .map_err(|e| LabeledError::new("The model failed").with_label(e, span))?;
-            return Ok(PipelineData::Value(
+            Ok(PipelineData::Value(
                 Value::record(
                     record! {
                         "output" => Value::list(output.iter().map(|x| Value::float(*x, span)).collect(), span),
@@ -476,7 +476,7 @@ model's input field)."
                     span,
                 ),
                 None,
-            ));
+            ))
         }
 
         #[cfg(not(feature = "enterprise"))]

@@ -48,7 +48,7 @@ impl PluginCommand for StreamChars {
 
         // Open and read the file
         let file = File::open(&path.item).map_err(|e| {
-            LabeledError::new(format!("Failed to open file"))
+            LabeledError::new("Failed to open file".to_string())
                 .with_label(format!("{}", e), path.span)
         })?;
 

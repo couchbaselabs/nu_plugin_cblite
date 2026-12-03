@@ -108,7 +108,7 @@ impl CollectionOperations {
                 .with_label(format!("Collection listing error: {}", e), span)
         })?;
 
-        if collections.len() == 0 {
+        if collections.is_empty() {
             return Ok(SuccessFormatter::simple(
                 "No collections found in current scope",
                 span,

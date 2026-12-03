@@ -156,7 +156,7 @@ impl MaintenanceOperations {
         span: Span,
     ) -> Result<PipelineData, LabeledError> {
         // This would analyze database usage patterns and suggest maintenance schedule
-        let recommendations = vec![
+        let recommendations = [
             "Compact: Weekly (Sundays 2 AM)",
             "Reindex: Monthly (1st of month 3 AM)",
             "Integrity Check: Quarterly (1st of quarter 4 AM)",
@@ -270,10 +270,10 @@ mod tests {
         let result = MaintenanceOperations::list_maintenance_types(Span::unknown());
         assert!(result.is_ok());
 
-        if let Ok(PipelineData::Value(value, _)) = result {
-            if let nu_protocol::Value::List { vals, .. } = value {
-                assert_eq!(vals.len(), 5); // Should have 5 maintenance types
-            }
+        if let Ok(PipelineData::Value(value, _)) = result
+            && let nu_protocol::Value::List { vals, .. } = value
+        {
+            assert_eq!(vals.len(), 5); // Should have 5 maintenance types
         }
     }
 }

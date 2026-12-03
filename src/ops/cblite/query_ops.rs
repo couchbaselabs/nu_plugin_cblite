@@ -33,10 +33,10 @@ impl QueryOperations {
         let mut final_query =
             crate::commands::utils::substitute_context_placeholders(&query_str, context);
 
-        if let Some(l) = limit {
-            if !final_query.to_uppercase().contains("LIMIT") {
-                final_query.push_str(&format!(" LIMIT {}", l));
-            }
+        if let Some(l) = limit
+            && !final_query.to_uppercase().contains("LIMIT")
+        {
+            final_query.push_str(&format!(" LIMIT {}", l));
         }
 
         if explain {
@@ -132,10 +132,10 @@ impl QueryOperations {
             final_query = final_query.replace("_default", &collection_val);
         }
 
-        if let Some(l) = limit {
-            if !final_query.to_uppercase().contains("LIMIT") {
-                final_query.push_str(&format!(" LIMIT {}", l));
-            }
+        if let Some(l) = limit
+            && !final_query.to_uppercase().contains("LIMIT")
+        {
+            final_query.push_str(&format!(" LIMIT {}", l));
         }
 
         if explain {

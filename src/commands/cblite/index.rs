@@ -29,7 +29,7 @@ impl PluginCommand for CblIndexCreate {
         "Create a value index on a collection"
     }
 
-    fn examples(&self) -> Vec<Example> {
+    fn examples(&self) -> Vec<Example<'_>> {
         vec![
             Example {
                 example: "cbl index create myindex '[\".name\"]'",
@@ -137,7 +137,7 @@ impl PluginCommand for CblIndexCreateArray {
         "Create an array index for querying array fields"
     }
 
-    fn examples(&self) -> Vec<Example> {
+    fn examples(&self) -> Vec<Example<'_>> {
         vec![
             Example {
                 example: "cbl index create-array likes_index 'likes'",
@@ -234,7 +234,7 @@ impl PluginCommand for CblIndexList {
         "List all indexes in the current collection"
     }
 
-    fn examples(&self) -> Vec<Example> {
+    fn examples(&self) -> Vec<Example<'_>> {
         vec![Example {
             example: "cbl index list",
             description: "List all indexes in the current collection",
@@ -318,7 +318,7 @@ impl PluginCommand for CblIndexGet {
         "Get information about a specific index"
     }
 
-    fn examples(&self) -> Vec<Example> {
+    fn examples(&self) -> Vec<Example<'_>> {
         vec![Example {
             example: "cbl index get myindex",
             description: "Get information about index 'myindex'",
@@ -405,7 +405,7 @@ impl PluginCommand for CblIndexDelete {
         "Delete an index from the current collection"
     }
 
-    fn examples(&self) -> Vec<Example> {
+    fn examples(&self) -> Vec<Example<'_>> {
         vec![Example {
             example: "cbl index delete myindex",
             description: "Delete index 'myindex'",
