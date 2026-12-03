@@ -224,4 +224,8 @@ export def run_tests [
     $ctrf_report | to json | save -f $report
     print $"✅ CTRF report saved to ($report)"
 
+    # a failed test fails the run: CI reads the exit code
+    if not $all_tests_passed {
+        exit 1
+    }
 }
