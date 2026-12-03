@@ -103,7 +103,10 @@ impl CollectionOperations {
             LabeledError::new("Failed to get scope").with_label(format!("Scope error: {}", e), span)
         })?;
 
-        let scope = scope_opt.unwrap();
+        let scope = scope_opt.ok_or_else(|| {
+            LabeledError::new("Scope not found")
+                .with_label("The scope does not exist in this database", span)
+        })?;
         let collections = scope.collection_names().map_err(|e| {
             LabeledError::new("Failed to get collections")
                 .with_label(format!("Collection listing error: {}", e), span)
@@ -155,7 +158,10 @@ impl CollectionOperations {
             LabeledError::new("Failed to get scope").with_label(format!("Scope error: {}", e), span)
         })?;
 
-        let scope = scope_opt.unwrap();
+        let scope = scope_opt.ok_or_else(|| {
+            LabeledError::new("Scope not found")
+                .with_label("The scope does not exist in this database", span)
+        })?;
 
         // Try to get the collection - this will fail if it doesn't exist
         let collection = scope.collection(collection_name.to_string()).map_err(|e| {

@@ -39,9 +39,9 @@ impl PluginCommand for CBMInit {
         let config_path_string = call.get_flag::<String>("config-path")?;
         let config_path = config_path_string.map(PathBuf::from);
         let mut context = plugin.get_context_mut();
-        engine
-            .set_gc_disabled(true)
-            .expect("GC should be disabled for this plugin");
+        engine.set_gc_disabled(true).map_err(|e| {
+            LabeledError::new("Could not disable plugin GC").with_label(e.to_string(), call.head)
+        })?;
         let r = initialize_from_config(&mut context, config_path, call.head);
 
         let left_prompt = engine.get_env_var("PROMPT_COMMAND").unwrap_or(None);
@@ -72,9 +72,9 @@ pub fn initialize_from_config(
     // Create databases from config
     let databases = std::collections::HashMap::new();
     *context = make_state(config, databases);
-    let active = context
-        .get_active()
-        .expect("There should be an active database");
+    let active = context.get_active().ok_or_else(|| {
+        LabeledError::new("No active database").with_label("the configuration has none", span)
+    })?;
     // A fresh config has no registered database (the active name is empty): that is not an error.
     let _ = context.use_database(active.as_str());
 

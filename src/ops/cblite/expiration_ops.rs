@@ -39,13 +39,19 @@ impl ExpirationOperations {
         let scope_result = database.scope(scope_name).map_err(|e| {
             LabeledError::new("Failed to get scope").with_label(format!("Scope error: {}", e), span)
         })?;
-        let scope = scope_result.unwrap();
+        let scope = scope_result.ok_or_else(|| {
+            LabeledError::new("Scope not found")
+                .with_label("The scope does not exist in this database", span)
+        })?;
 
         let collection_result = scope.collection(collection_name).map_err(|e| {
             LabeledError::new("Failed to get collection")
                 .with_label(format!("Collection error: {}", e), span)
         })?;
-        let collection = collection_result.unwrap();
+        let collection = collection_result.ok_or_else(|| {
+            LabeledError::new("Collection not found")
+                .with_label("The collection does not exist in this scope", span)
+        })?;
 
         // Get the document first
         let mut document = collection.get_document(&doc_id).map_err(|e| {
@@ -110,13 +116,19 @@ impl ExpirationOperations {
         let scope_result = database.scope(scope_name).map_err(|e| {
             LabeledError::new("Failed to get scope").with_label(format!("Scope error: {}", e), span)
         })?;
-        let scope = scope_result.unwrap();
+        let scope = scope_result.ok_or_else(|| {
+            LabeledError::new("Scope not found")
+                .with_label("The scope does not exist in this database", span)
+        })?;
 
         let collection_result = scope.collection(collection_name).map_err(|e| {
             LabeledError::new("Failed to get collection")
                 .with_label(format!("Collection error: {}", e), span)
         })?;
-        let collection = collection_result.unwrap();
+        let collection = collection_result.ok_or_else(|| {
+            LabeledError::new("Collection not found")
+                .with_label("The collection does not exist in this scope", span)
+        })?;
 
         // Get the document
         let _document = collection.get_document(&doc_id).map_err(|e| {
@@ -177,13 +189,19 @@ impl ExpirationOperations {
         let scope_result = database.scope(scope_name).map_err(|e| {
             LabeledError::new("Failed to get scope").with_label(format!("Scope error: {}", e), span)
         })?;
-        let scope = scope_result.unwrap();
+        let scope = scope_result.ok_or_else(|| {
+            LabeledError::new("Scope not found")
+                .with_label("The scope does not exist in this database", span)
+        })?;
 
         let collection_result = scope.collection(collection_name).map_err(|e| {
             LabeledError::new("Failed to get collection")
                 .with_label(format!("Collection error: {}", e), span)
         })?;
-        let collection = collection_result.unwrap();
+        let collection = collection_result.ok_or_else(|| {
+            LabeledError::new("Collection not found")
+                .with_label("The collection does not exist in this scope", span)
+        })?;
 
         // Get the document first
         let mut document = collection.get_document(&doc_id).map_err(|e| {

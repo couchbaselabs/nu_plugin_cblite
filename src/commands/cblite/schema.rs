@@ -119,13 +119,10 @@ impl PluginCommand for CblSchemaExport {
         let current_dir = engine.get_current_dir()?;
         let export_path = rename_file_path(output_path.as_deref(), &current_dir)?;
 
-        if !export_path.parent().unwrap().exists() {
+        if export_path.parent().is_some_and(|parent| !parent.exists()) {
             return Ok(PipelineData::Value(
                 nu_protocol::Value::string(
-                    format!(
-                        "Export parent folder '{}' not found",
-                        export_path.to_str().unwrap()
-                    ),
+                    format!("Export parent folder '{}' not found", export_path.display()),
                     call.head,
                 ),
                 None,
@@ -149,7 +146,7 @@ impl PluginCommand for CblSchemaExport {
 
             Ok(PipelineData::Value(
                 Value::string(
-                    format!("Schema exported to: {}", export_path.to_str().unwrap()),
+                    format!("Schema exported to: {}", export_path.display()),
                     call.head,
                 ),
                 None,
@@ -251,7 +248,7 @@ impl PluginCommand for CblSchemaImport {
         if !import_path.exists() {
             return Ok(PipelineData::Value(
                 nu_protocol::Value::string(
-                    format!("Import file '{}' not found", import_path.to_str().unwrap()),
+                    format!("Import file '{}' not found", import_path.display()),
                     call.head,
                 ),
                 None,
@@ -530,7 +527,12 @@ fn import_schema_data(
                                 LabeledError::new("Failed to get scope")
                                     .with_label(format!("Scope error: {}", e), span)
                             })?
-                            .unwrap();
+                            .ok_or_else(|| {
+                                LabeledError::new("Scope not found").with_label(
+                                    format!("Scope '{}' does not exist", scope_data.name),
+                                    span,
+                                )
+                            })?;
 
                         let collection =
                             scope
@@ -541,7 +543,15 @@ fn import_schema_data(
                                 })?;
 
                         collection
-                            .unwrap()
+                            .ok_or_else(|| {
+                                LabeledError::new("Collection not found").with_label(
+                                    format!(
+                                        "Collection '{}' does not exist in scope '{}'",
+                                        collection_data.name, scope_data.name
+                                    ),
+                                    span,
+                                )
+                            })?
                             .create_index(&index_data.name, &index_config)
                             .map_err(|e| {
                                 LabeledError::new("Failed to create index").with_label(
@@ -571,7 +581,12 @@ fn import_schema_data(
                                 LabeledError::new("Failed to get scope")
                                     .with_label(format!("Scope error: {}", e), span)
                             })?
-                            .unwrap();
+                            .ok_or_else(|| {
+                                LabeledError::new("Scope not found").with_label(
+                                    format!("Scope '{}' does not exist", scope_data.name),
+                                    span,
+                                )
+                            })?;
 
                         let collection =
                             scope
@@ -582,7 +597,15 @@ fn import_schema_data(
                                 })?;
 
                         collection
-                            .unwrap()
+                            .ok_or_else(|| {
+                                LabeledError::new("Collection not found").with_label(
+                                    format!(
+                                        "Collection '{}' does not exist in scope '{}'",
+                                        collection_data.name, scope_data.name
+                                    ),
+                                    span,
+                                )
+                            })?
                             .create_array_index(&index_data.name, &index_config)
                             .map_err(|e| {
                                 LabeledError::new("Failed to create array index").with_label(

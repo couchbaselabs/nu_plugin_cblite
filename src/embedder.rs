@@ -246,8 +246,23 @@ impl LitertRunner {
         use litert::{CompilationOptions, CompiledModel, ElementType, Environment, Model};
         let fail = |what: &'static str| move |e: litert::Error| format!("{what}: {e}");
 
-        // LiteRT logs a lot at info level, on the plugin's stderr
-        let _ = litert::set_global_log_severity(litert::LogSeverity::Error);
+        // LiteRT logs a lot at info level, on the plugin's stderr. Quiet by default; set
+        // CBL_LITERT_LOG to debug|verbose|info|warning|error|silent to change it. Only builds of
+        // LiteRT that export the logger symbols (macOS today) honour this: elsewhere the call
+        // returns Unsupported and the runtime keeps its own default.
+        let severity = match std::env::var("CBL_LITERT_LOG")
+            .unwrap_or_default()
+            .to_ascii_lowercase()
+            .as_str()
+        {
+            "debug" => litert::LogSeverity::Debug,
+            "verbose" => litert::LogSeverity::Verbose,
+            "info" => litert::LogSeverity::Info,
+            "warning" => litert::LogSeverity::Warning,
+            "silent" => litert::LogSeverity::Silent,
+            _ => litert::LogSeverity::Error,
+        };
+        let _ = litert::set_global_log_severity(severity);
         let model = Model::from_file(model_path).map_err(fail("can't load the model"))?;
         let signature = model.signature(0).map_err(fail("can't read the model"))?;
         let mut inputs = Vec::new();

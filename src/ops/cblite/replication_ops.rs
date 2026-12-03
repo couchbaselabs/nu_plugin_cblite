@@ -244,27 +244,27 @@ impl ReplicationOperations {
                 Box::new(move |status| match status.activity {
                     ReplicatorActivityLevel::Stopped => {
                         eprintln!("Status changed to Stopped");
-                        stderr().flush().unwrap();
+                        let _ = stderr().flush();
                         info!("status changed to stopped")
                     }
                     ReplicatorActivityLevel::Offline => {
                         eprintln!("Status changed to Offline");
-                        stderr().flush().unwrap();
+                        let _ = stderr().flush();
                         info!("status changed to Offline")
                     }
                     ReplicatorActivityLevel::Connecting => {
                         eprintln!("Status changed to Connecting");
-                        stderr().flush().unwrap();
+                        let _ = stderr().flush();
                         info!("status changed to Connecting")
                     }
                     ReplicatorActivityLevel::Idle => {
                         eprintln!("Status changed to Idle");
-                        stderr().flush().unwrap();
+                        let _ = stderr().flush();
                         info!("status changed to Idle")
                     }
                     ReplicatorActivityLevel::Busy => {
                         eprintln!("Status changed to Busy");
-                        stderr().flush().unwrap();
+                        let _ = stderr().flush();
                         info!("status changed to Busy")
                     }
                 });
@@ -781,7 +781,10 @@ impl ReplicationOperations {
             // Use registered target database
 
             // Get target database info from context
-            let target = target_name.expect("There should be a target name");
+            let target = target_name.ok_or_else(|| {
+                LabeledError::new("Missing target database")
+                    .with_label("A target database name is required", span)
+            })?;
             let target_db_info = Self::get_database_info(context, &target)?;
 
             #[cfg(feature = "enterprise")]
@@ -821,8 +824,11 @@ impl ReplicationOperations {
         }
 
         // Create target database endpoint for database-to-database replication
-        let target_db = target_database.expect("There should be a target database");
-        let endpoint = Self::create_database_endpoint(&target_db);
+        let target_db = target_database.ok_or_else(|| {
+            LabeledError::new("Missing target database")
+                .with_label("A target database is required", span)
+        })?;
+        let endpoint = Self::create_database_endpoint(&target_db, span)?;
 
         // Create replicator configuration for database-to-database replication
         // Keep clones alive in the registry so CBL can access them for the
@@ -902,7 +908,9 @@ impl ReplicationOperations {
                 .map_err(|e| {
                     LabeledError::new(format!("Failed to get collection {}: {}", collection, e))
                 })?
-                .unwrap();
+                .ok_or_else(|| {
+                    LabeledError::new(format!("Collection {}.{} not found", scope, collection))
+                })?;
 
             // Create ReplicationCollection
             let repl_collection = couchbase_lite::ReplicationCollection {
@@ -1076,17 +1084,22 @@ impl ReplicationOperations {
     }
 
     /// Create endpoint from database for database-to-database replication
-    fn create_database_endpoint(database: &couchbase_lite::Database) -> couchbase_lite::Endpoint {
+    fn create_database_endpoint(
+        database: &couchbase_lite::Database,
+        span: Span,
+    ) -> Result<couchbase_lite::Endpoint, LabeledError> {
         #[cfg(feature = "enterprise")]
         {
-            couchbase_lite::Endpoint::new_with_local_db(database)
+            let _ = span;
+            Ok(couchbase_lite::Endpoint::new_with_local_db(database))
         }
         #[cfg(not(feature = "enterprise"))]
         {
-            // For community edition, we need to use a different approach
-            // This is a placeholder - database-to-database replication may not be supported
-            // in the community edition
-            panic!("Database-to-database replication requires enterprise edition")
+            let _ = database;
+            Err(LabeledError::new("Enterprise edition required").with_label(
+                "Database-to-database replication requires the enterprise edition",
+                span,
+            ))
         }
     }
 

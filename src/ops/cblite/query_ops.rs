@@ -145,12 +145,13 @@ impl QueryOperations {
 
         if records.is_empty() {
             Ok(SuccessFormatter::simple("No results", span))
-        } else if records.len() == 1 && !explain {
+        } else if !explain && records.len() == 1 {
             // If single result and not an explain query, return the record directly
-            Ok(PipelineData::Value(
-                records.into_iter().next().unwrap(),
-                None,
-            ))
+            let mut records = records;
+            match records.pop() {
+                Some(only) => Ok(PipelineData::Value(only, None)),
+                None => Ok(SuccessFormatter::simple("No results", span)),
+            }
         } else {
             Ok(PipelineData::Value(
                 nu_protocol::Value::list(records, span),
