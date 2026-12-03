@@ -17,6 +17,45 @@ fn main() {
     if target_os == "linux" || target_os == "macos" {
         copy_cbl_runtime(&target_os);
     }
+
+    // With the `litert` feature the plugin needs the LiteRT library at run time. litert-sys downloads
+    // it and tells us where (DEP_LITERT_LIB_DIR): put it where the binary finds it.
+    println!("cargo:rerun-if-env-changed=DEP_LITERT_LIB_DIR");
+    if let Ok(dir) = env::var("DEP_LITERT_LIB_DIR") {
+        stage_litert(Path::new(&dir), &target_os);
+    }
+}
+
+/// Copies the LiteRT libraries next to the binary (Windows looks there, there is no rpath) or into
+/// `libs/` (Linux and macOS, where the rpath points).
+fn stage_litert(lib_dir: &Path, target_os: &str) {
+    let out_dir = PathBuf::from(env::var("OUT_DIR").unwrap());
+    let Some(profile_dir) = out_dir
+        .parent()
+        .and_then(|p| p.parent())
+        .and_then(|p| p.parent())
+    else {
+        return;
+    };
+    let dest_dir = if target_os == "windows" {
+        profile_dir.to_owned()
+    } else {
+        profile_dir.join("libs")
+    };
+    if fs::create_dir_all(&dest_dir).is_err() {
+        return;
+    }
+    let Ok(entries) = fs::read_dir(lib_dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let is_lib = name.starts_with("libLiteRt")
+            && (name.ends_with(".dll") || name.contains(".so") || name.ends_with(".dylib"));
+        if is_lib {
+            copy_lib(&entry.path(), &dest_dir, &name);
+        }
+    }
 }
 
 fn set_rpath(target_os: &str) {

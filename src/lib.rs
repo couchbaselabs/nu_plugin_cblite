@@ -1,5 +1,7 @@
 pub mod commands;
 mod conflict;
+#[cfg(feature = "enterprise")]
+mod embedder;
 mod paths;
 #[cfg(feature = "enterprise")]
 mod listener_security;
@@ -104,6 +106,14 @@ impl Plugin for CouchbaseLitePlugin {
             Box::new(CblFtsSearch),
             Box::new(CblPredictionRegister),
             Box::new(CblPredictionUnregister),
+            #[cfg(feature = "enterprise")]
+            Box::new(CblEmbedderRegister),
+            #[cfg(feature = "enterprise")]
+            Box::new(CblEmbedderList),
+            #[cfg(feature = "enterprise")]
+            Box::new(CblEmbedderUnregister),
+            #[cfg(feature = "enterprise")]
+            Box::new(CblEmbed),
             #[cfg(feature = "enterprise")]
             Box::new(CblReplicationDb),
             #[cfg(feature = "enterprise")]

@@ -1,0 +1,6 @@
+[
+  {name: "minilm", model: "C:/models/all-MiniLM-L6-v2/model.onnx", tokenizer: "C:/models/all-MiniLM-L6-v2/tokenizer.json"},
+  {name: "granite", model: "C:/models/granite/granite-embedding-311m-r2_wi8fc.tflite", tokenizer: "C:/models/granite/tokenizer.json"},
+  {name: "embeddinggemma", model: "C:/models/gemma/gemma.tflite", tokenizer: "C:/models/gemma/tokenizer.json", query_prefix: "task: search result | query: ", document_prefix: "title: none | text: "},
+  {name: "mediapipe-bert", model: "C:/models/bert_embedder.tflite"}
+]

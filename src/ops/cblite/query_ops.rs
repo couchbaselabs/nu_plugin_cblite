@@ -67,6 +67,27 @@ impl QueryOperations {
         collection: Option<String>,
         span: Span,
     ) -> Result<PipelineData, LabeledError> {
+        Self::execute_query_with_bindings(
+            context, query_str, limit, explain, db_name, db_path, _encryption_key, scope,
+            collection, None, span,
+        )
+    }
+
+    /// Runs a query whose `$name` placeholders are bound from `bindings` (a record). Values that
+    /// don't fit in the query text, such as a vector of hundreds of floats, go here.
+    pub fn execute_query_with_bindings(
+        context: &CblContext,
+        query_str: String,
+        limit: Option<i64>,
+        explain: bool,
+        db_name: Option<String>,
+        db_path: Option<String>,
+        _encryption_key: Option<String>,
+        scope: Option<String>,
+        collection: Option<String>,
+        bindings: Option<&nu_protocol::Record>,
+        span: Span,
+    ) -> Result<PipelineData, LabeledError> {
         // Determine which database to use. Delegate to DatabaseConnection::open_database
         // so that a name-only lookup resolves the registered path rather than falling
         // back to the (potentially stale) active context handle.
@@ -103,9 +124,15 @@ impl QueryOperations {
         }
 
         // Create and execute the query
-        let query = couchbase_lite::Query::new(&database, couchbase_lite::QueryLanguage::N1QL, &final_query)
+        let mut query = couchbase_lite::Query::new(&database, couchbase_lite::QueryLanguage::N1QL, &final_query)
             .map_err(|e| LabeledError::new("Query creation failed")
                 .with_label(format!("Query error: {}", e), span))?;
+
+        if let Some(bindings) = bindings {
+            let parameters = crate::fleece_nu::record_to_dict(bindings, span)
+                .map_err(|e| LabeledError::new("Invalid query parameters").with_label(e.to_string(), span))?;
+            query.set_parameters(&parameters);
+        }
 
         let result_set = query.execute()
             .map_err(|e| LabeledError::new("Query execution failed")

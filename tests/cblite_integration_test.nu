@@ -1077,6 +1077,160 @@ def test_secure_listener [] {
     $result
 }
 
+# Test 22: Local text embedder (ONNX model + tokenizer), with a tiny model made for the tests
+# (tests/fixtures/embedder): token i is the unit vector e_i, so the vector of a text is its bag of
+# tokens and texts that share words are close.
+def test_embedder [] {
+    print "\n🧪 22 Testing the local text embedder (cbl embedder / cbl embed)..."
+
+    let fixtures = "./fixtures/embedder"
+    let dir = (mktemp -d -t cblite-embed.XXXXXX)
+    let dot = {|a, b| $a | zip $b | each { |p| $p.0 * $p.1 } | math sum }
+
+    let commands = [
+        {command: {
+            let info = (cbl embedder register tiny --model $"($fixtures)/model.onnx" --tokenizer $"($fixtures)/tokenizer.json" --max-length 16)
+            expect_eq $info.dimension 16 "the dimension is the model's"
+            expect_eq $info.pooling "mean" "mean pooling by default"
+            expect_eq (cbl embedder list | get name) ["tiny"] "the embedder is listed"
+            "registered"
+        }, message: "Load an embedder"},
+        {command: {
+            let cats = (cbl embed "cat dog" --model tiny)
+            expect_eq ($cats | length) 16 "a vector of the model's dimension"
+            expect_eq (do $dot $cats $cats | math round --precision 4) 1.0 "unit length"
+            # the model is the only one loaded, so --model is optional
+            expect_eq (cbl embed "cat dog") $cats "the same text gives the same vector"
+            let related = (do $dot $cats (cbl embed "dog cat cat"))
+            let unrelated = (do $dot $cats (cbl embed "database sync peer"))
+            expect_eq ($related > $unrelated + 0.3) true $"texts that share words are closer \(($related) vs ($unrelated)\)"
+            "vectors"
+        }, message: "Embed a text"},
+        {command: {
+            let vectors = (["cat dog", "database sync"] | cbl embed)
+            expect_eq ($vectors | length) 2 "one vector per text"
+            expect_eq ($vectors | each { |v| $v | length }) [16 16] "each of the model's dimension"
+            "list"
+        }, message: "Embed a list of texts"},
+        {command: {
+            let failures = [
+                {|| cbl embed "text" --model missing },
+                {|| cbl embedder register broken --model ./no-such.onnx --tokenizer ./no-such.json },
+                {|| cbl embedder register broken --model $"($fixtures)/model.onnx" },
+                {|| cbl embedder register broken --model $"($fixtures)/model.onnx" --tokenizer $"($fixtures)/tokenizer.json" --pooling max },
+                {|| cbl embedder unregister missing },
+            ]
+            for attempt in $failures {
+                let failed = (try { do $attempt; false } catch { true })
+                expect_eq $failed true "a mistake is reported"
+            }
+            "errors"
+        }, message: "Mistakes are reported"},
+        {command: {
+            # in a query: PREDICTION(<name>, {"text": ...}).embedding
+            cbm-env register cbl embed_db $dir | ignore
+            cbm-env use cbl embed_db | ignore
+            cbl doc upsert d1 {id: "d1", text: "cat dog"} | ignore
+            let row = (cbl query 'SELECT PREDICTION(tiny, {"text": text}).embedding AS e FROM _')
+            expect_eq ($row.e | length) 16 "the query returns the embedding"
+            expect_eq ($row.e | each { |x| $x | math round --precision 5 }) (cbl embed "cat dog" | each { |x| $x | math round --precision 5 }) "the same vector as cbl embed"
+            "prediction"
+        }, message: "An embedder can be called from a query with PREDICTION()"},
+        {command: {
+            cbl embedder unregister tiny | ignore
+            expect_eq (cbl embedder list | length) 0 "nothing is loaded any more"
+            "unregistered"
+        }, message: "Unload the embedder"},
+    ]
+
+    let result = exec_commands "test_embedder" $commands
+    cbm close
+    try { rm -rf $dir } catch { null }
+    $result
+}
+
+# Test 23: Real embedding models, when their files are there (each is skipped otherwise):
+#   CBLITE_ONNX_MINILM     folder with all-MiniLM-L6-v2's model.onnx and tokenizer.json
+#   CBLITE_TFLITE_EMBEDDER the MediaPipe bert_embedder.tflite       (needs a plugin built with --features litert)
+#   CBLITE_TFLITE_GRANITE  folder with granite-embedding-311m-r2_wi8fc.tflite and tokenizer.json (litert)
+#   CBLITE_TFLITE_GEMMA    folder with x/gemma.tflite (from the MediaPipe EmbeddingGemma bundle) and tokenizer.json (litert)
+# The scores of Granite and EmbeddingGemma are the ones TensorFlow Lite gives.
+def test_embedder_models [] {
+    print "\n🧪 23 Testing real embedding models (ONNX and LiteRT)..."
+
+    let dot = {|a, b| $a | zip $b | each { |p| $p.0 * $p.1 } | math sum }
+    let q = "How do I keep two databases in sync?"
+    let near = "Syncing data between two databases"
+    let far = "Boil the pasta in salted water."
+
+    # name, model, tokenizer (or null), runtime, dimension, max length, query/near/far texts, expected scores
+    let cases = [
+        {env: "CBLITE_ONNX_MINILM", name: "minilm", runtime: "onnx", dimension: 384, length: 128,
+         model: {|d| $"($d)/model.onnx"}, tokenizer: {|d| $"($d)/tokenizer.json"},
+         q: $q, near: $near, far: $far, expected: null},
+        {env: "CBLITE_TFLITE_EMBEDDER", name: "mediapipe", runtime: "litert", dimension: 512, length: 128,
+         model: {|d| $d}, tokenizer: null,
+         q: $q, near: $near, far: "The cat sat on the mat.", expected: null},
+        {env: "CBLITE_TFLITE_GRANITE", name: "granite", runtime: "litert", dimension: 768, length: 512,
+         model: {|d| $"($d)/granite-embedding-311m-r2_wi8fc.tflite"}, tokenizer: {|d| $"($d)/tokenizer.json"},
+         q: $q, near: $near, far: $far, expected: {near: 0.9698, far: 0.7261}},
+        {env: "CBLITE_TFLITE_GEMMA", name: "gemma", runtime: "litert", dimension: 768, length: 512,
+         model: {|d| $"($d)/x/gemma.tflite"}, tokenizer: {|d| $"($d)/tokenizer.json"},
+         q: $"task: search result | query: ($q)", near: $"title: none | text: ($near)", far: $"title: none | text: ($far)",
+         expected: {near: 0.7504, far: 0.0233}},
+    ] | where { |c| ($env | get -o $c.env | default "" | is-not-empty) }
+
+    if ($cases | is-empty) {
+        print "⏭️  none of CBLITE_ONNX_MINILM, CBLITE_TFLITE_EMBEDDER, CBLITE_TFLITE_GRANITE, CBLITE_TFLITE_GEMMA is set: model test skipped"
+        return {name: "test_embedder_models", success: true, stdout: ["skipped: no model"], stderr: []}
+    }
+
+    let commands = $cases | each { |c|
+        let dir = ($env | get $c.env)
+        {command: {
+            let model = (do $c.model $dir)
+            let registered = try {
+                if $c.tokenizer == null {
+                    cbl embedder register $c.name --model $model
+                } else {
+                    cbl embedder register $c.name --model $model --tokenizer (do $c.tokenizer $dir)
+                }
+            } catch { |e| $e }
+            # a plugin built without the litert feature can't run .tflite models: not a failure
+            if ($registered | describe | str starts-with "record") and ("msg" in ($registered | columns)) {
+                if ($registered.debug | str contains "--features litert") {
+                    return $"skipped: the plugin is built without the litert feature"
+                }
+                error make {msg: $"can't load ($c.name): ($registered.msg)"}
+            }
+            expect_eq $registered.runtime $c.runtime "the runtime"
+            expect_eq $registered.dimension $c.dimension "the dimension"
+            expect_eq $registered.max_length $c.length "the maximum length"
+
+            let query = (cbl embed $c.q --model $c.name)
+            expect_eq ($query | length) $c.dimension "a vector of the model's dimension"
+            expect_eq (do $dot $query $query | math round --precision 3) 1.0 "unit length"
+            let near = (do $dot $query (cbl embed $c.near --model $c.name))
+            let far = (do $dot $query (cbl embed $c.far --model $c.name))
+            expect_eq ($near > $far) true $"($c.name): the related text is closer \(($near) vs ($far)\)"
+            if $c.expected != null {
+                let near_ok = ((($near - $c.expected.near) | math abs) < 0.01)
+                let far_ok = ((($far - $c.expected.far) | math abs) < 0.01)
+                expect_eq $near_ok true $"($c.name): near ($near), TensorFlow Lite gives ($c.expected.near)"
+                expect_eq $far_ok true $"($c.name): far ($far), TensorFlow Lite gives ($c.expected.far)"
+            }
+            # a .tflite model fixes its length
+            if $c.runtime == "litert" {
+                let refused = (try { cbl embedder register wrong --model $model --max-length 7; false } catch { true })
+                expect_eq $refused true "another length is refused"
+            }
+            cbl embedder unregister $c.name | ignore
+            "ok"
+        }, message: $"Embed with ($c.name) \(($c.runtime)\)"}
+    }
+
+    exec_commands "test_embedder_models" $commands
+}
 # A deterministic 8-dimensional vector for the document numbered `n` (distinct for 0..40).
 def vector_of [n: int] {
     0..7 | each { |d| ((($n * ($d + 3)) + ($d * 11)) mod 41) / 41.0 }
@@ -1139,6 +1293,25 @@ def test_vector_index [] {
             "bad options are rejected"
         }, message: "Bad encodings and sizes are rejected"},
         {command: {
+            # Real embeddings have hundreds of dimensions (a query can't take 127+ arguments, so the
+            # query vector is a parameter), and live in collections of their own.
+            cbm-env use cbl $db | ignore
+            cbl collection create rag wide | ignore
+            for i in 0..9 {
+                let v = (0..129 | each { |d| ((($i * ($d + 1)) mod 17) / 17.0) })
+                cbl doc upsert $"w($i)" {id: $"w($i)", v: $v} -d $db --path $dir -s rag -c wide | ignore
+            }
+            cbl vector index create i_wide v 130 --centroids 2 --extension-path $ext -d $db --path $dir -s rag -c wide | ignore
+            let query = (0..129 | each { |d| ((3 * ($d + 1)) mod 17) / 17.0 } | to json -r)
+            let hits = (cbl vector search $query v 3 -d $db --path $dir -s rag -c wide)
+            expect_eq ($hits | length) 3 "three results from the rag.wide collection"
+            expect_eq ($hits | first | get id) "w3" "the document whose vector is the query comes first"
+            # the default collection has no vector index on `v`: searching it isn't possible
+            let failed = (try { cbl vector search $query v 3 -d $db --path $dir; false } catch { true })
+            expect_eq $failed true "the default collection isn't searched by mistake"
+            "wide vectors in another collection"
+        }, message: "Vectors of 130 dimensions are searched in a non-default collection"},
+        {command: {
             # a lazy index is built from a source value, and filled with vectors by the user
             cbl vector index create i_lazy n 8 --centroids 4 --lazy --min-training-size 20 --extension-path $ext -d $db --path $dir | ignore
             let pending = (cbl vector index pending i_lazy -d $db --path $dir)
@@ -1181,6 +1354,8 @@ let tests = [
     { test_conflict_resolver },
     { test_secure_listener },
     { test_vector_index },
+    { test_embedder },
+    { test_embedder_models },
 ]
 
 # Main test execution function.

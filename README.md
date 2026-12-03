@@ -138,6 +138,8 @@ ldconfig "$LIB_INSTALL_DIR"  # Update system library cache
 
 ## Usage Examples
 
+See [examples/](examples/README.md) for three runnable examples of using the plugin with LLM applications: semantic search with a vector index, a model called from a query with `PREDICTION()`, and a chat backend served with http-nu.
+
 ### Basic Setup
 
 ```nushell
@@ -253,6 +255,57 @@ cbl vector search '[0.1, 0.2, 0.3]' embedding 10
 `pq:<subquantizers>x<bits>`. `--min-training-size`, `--max-training-size` and `--num-probes` tune the
 index. With `--lazy` the index is filled by you: read the entries to compute with
 `cbl vector index pending`, and feed the vectors with `cbl vector index update`.
+
+### Local text embeddings (enterprise edition)
+
+`cbl embedder register` loads a sentence-embedding model (ONNX) and its tokenizer, and `cbl embed`
+turns text into a vector with it: no embedding server, nothing leaves the machine. It works with
+models such as [all-MiniLM-L6-v2](https://huggingface.co/Xenova/all-MiniLM-L6-v2) (the ONNX export
+and its `tokenizer.json`; 384 dimensions): the model takes `input_ids` and `attention_mask` (and
+`token_type_ids`) and gives a vector per token, which is pooled (`--pooling mean`, the default, or
+`cls`), or a vector per text.
+
+```nushell
+cbl embedder register minilm --model ./model.onnx --tokenizer ./tokenizer.json
+cbl embed "How do I sync two databases?"                  # a list of 384 floats
+["first text", "second text"] | cbl embed --model minilm  # a list of vectors
+cbl embedder list
+```
+
+Texts longer than `--max-length` tokens (128 by default) are cut. The vectors can be stored in
+documents, searched with `cbl vector search`, or fed to a lazy vector index (`cbl vector index
+pending` / `update`). A loaded embedder can also be called from a query:
+
+```nushell
+cbl query 'SELECT META().id AS id, PREDICTION(minilm, {"text": text}).embedding AS embedding FROM _'
+```
+
+#### LiteRT (`.tflite`) models
+
+Built with `cargo build --features litert`, the plugin also runs `.tflite` embedders with Google's
+[LiteRT](https://ai.google.dev/edge/litert). The inputs (ids, mask, segment ids) are found by their
+names, and the model's first signature is used. A good one is IBM's
+[granite-embedding-311m-multilingual-r2](https://huggingface.co/litert-community/granite-embedding-311m-multilingual-r2)
+(`granite-embedding-311m-r2_wi8fc.tflite`, Apache-2.0, 336 MB, 768 dimensions, 512 tokens, vectors
+already normalized), with the `tokenizer.json` of the same repository:
+
+```nushell
+cbl embedder register granite --model ./granite-embedding-311m-r2_wi8fc.tflite --tokenizer ./tokenizer.json
+cbl embed "How do I sync two databases?" --model granite
+```
+
+The scores match TensorFlow Lite's. Google's EmbeddingGemma-300M works too (768 dimensions, 512
+tokens, a single `text_batch` input: the mask is inside the model; its `tokenizer.json` is on the
+`onnx-community/embeddinggemma-300m-ONNX` repository, and `gemma.tflite` is in the public
+`litert-community/MediaPipe-TextEmbedder-EmbeddingGemma-300M` bundle, a zip, under the Gemma license).
+It separates texts much more sharply than the other models (unrelated texts score near 0), and expects
+prompts such as `task: search result | query: ...` for queries and `title: none | text: ...` for
+documents. The MediaPipe BERT embedder (`bert_embedder.tflite`) also works,
+and carries its own vocabulary, so it needs no `--tokenizer`, but it is a weak embedder.
+
+The build downloads the LiteRT library (`libLiteRt.dll`, `.so` or `.dylib`) and copies it next to the
+plugin binary (`libs/` on Linux and macOS); keep it there when you move the binary. A `.tflite` model
+fixes its own length, so `--max-length` must match it.
 
 ### Couchbase Capella App Services Integration
 

@@ -410,25 +410,43 @@ impl VectorOperations {
         }
         validate_limit(limit)?;
 
-        let vector_json = serde_json::to_string(&vector_data)
-            .map_err(|e| LabeledError::new(format!("Failed to serialize vector: {e}")))?;
-
+        // The query vector is a parameter, not part of the query text: a function can't take more
+        // than 127 arguments, so a vector of 128 or more floats written as an array literal
+        // fails ("Wrong number of arguments to array_of()").
+        let vector_param = "$vector";
         let avd = match (metric.as_deref(), index_name.as_deref()) {
             (Some(m), Some(idx)) => format!(
-                "APPROX_VECTOR_DISTANCE({field}, {vector_json}, \"{m}\", \"{idx}\")"
+                "APPROX_VECTOR_DISTANCE({field}, {vector_param}, \"{m}\", \"{idx}\")"
             ),
             (Some(m), None) => {
-                format!("APPROX_VECTOR_DISTANCE({field}, {vector_json}, \"{m}\")")
+                format!("APPROX_VECTOR_DISTANCE({field}, {vector_param}, \"{m}\")")
             }
-            (None, _) => format!("APPROX_VECTOR_DISTANCE({field}, {vector_json})"),
+            (None, _) => format!("APPROX_VECTOR_DISTANCE({field}, {vector_param})"),
         };
 
+        // Search the collection that was asked for (a bare `FROM _` is always the default one).
+        let (_, scope_name, collection_name) = get_database_scope_collection_with_params(
+            context,
+            db_name.clone(),
+            db_path.clone(),
+            scope,
+            collection,
+            span,
+        )?;
         let query = format!(
-            "SELECT META().id, {avd} AS distance FROM _ ORDER BY {avd} LIMIT {limit}"
+            "SELECT META().id, {avd} AS distance FROM {scope_name}.{collection_name} \
+             ORDER BY {avd} LIMIT {limit}"
         );
+        let bindings = nu_protocol::record! {
+            "vector" => Value::list(
+                vector_data.iter().map(|f| Value::float(*f, span)).collect(),
+                span,
+            ),
+        };
 
-        crate::ops::query_ops::QueryOperations::execute_query_with_params(
-            context, query, Some(limit), false, db_name, db_path, None, scope, collection, span,
+        crate::ops::query_ops::QueryOperations::execute_query_with_bindings(
+            context, query, Some(limit), false, db_name, db_path, None, None, None,
+            Some(&bindings), span,
         )
     }
 

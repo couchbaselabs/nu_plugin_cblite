@@ -46,3 +46,6 @@ coverage/
 # Backup files
 *.bak
 *.backup
+
+# Data written by the examples
+example-data/

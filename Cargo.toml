@@ -33,8 +33,11 @@ native-dependencies = ["libcblite.so.4"]
 
 [features]
 default = ["couchbase_lite/enterprise"]
-enterprise = ["couchbase_lite/enterprise", "tract-onnx"]
+enterprise = ["couchbase_lite/enterprise", "tract-onnx", "dep:tokenizers", "dep:ahash"]
 tract-onnx = ["dep:tract-onnx"]
+# Run .tflite models with Google's LiteRT (text embedders): needs the LiteRT library (libLiteRt.dll,
+# libLiteRt.so...) next to the plugin; the build downloads it and stages it next to the binary.
+litert = ["enterprise", "dep:litert", "dep:litert-sys"]
 
 [dependencies]
 dirs = "5.0.1"
@@ -44,6 +47,14 @@ nu-protocol = "0.117.0"
 nu-json = "0.117.0"
 log = { version = "0.4.22", features = ["max_level_trace"]}
 tract-onnx = { version = "0.21", optional = true }
+# LiteRT bindings (the Windows bindings need the fix of e92c16f: the DLL is built with MSVC, and the
+# layout of LiteRtLayout, which holds the shape of a tensor, differs there)
+litert = { git = "https://github.com/ldoguin/tauri-plugin-litert", rev = "e92c16f", optional = true }
+litert-sys = { git = "https://github.com/ldoguin/tauri-plugin-litert", rev = "e92c16f", optional = true }
+# Text tokenizer (Hugging Face tokenizer.json) of the local text embedders: `cbl embedder`, `cbl embed`
+tokenizers = { version = "0.21", default-features = false, features = ["onig"], optional = true }
+# the map type of the tokenizers' vocabularies
+ahash = { version = "0.8", optional = true }
 # Serialization dependencies
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"

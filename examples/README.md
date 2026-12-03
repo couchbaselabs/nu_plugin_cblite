@@ -1,0 +1,78 @@
+# Examples: LLMs and the plugin
+
+Couchbase Lite has no LLM inside, but it is a good local home for the data an LLM application uses.
+Four examples show four ways, each runnable offline:
+
+| | what it shows | needs |
+|-|-|-|
+| [01-semantic-search.nu](01-semantic-search.nu) | **Embeddings and vector search**, the retrieval half of RAG: a lazy vector index that you fill with embeddings | enterprise plugin, Vector Search extension |
+| [02-prediction/triage.nu](02-prediction/triage.nu) | **A model inside a query**: an ONNX model called with `PREDICTION()` to sort and filter rows | enterprise plugin |
+| [04-embedding-benchmark.nu](04-embedding-benchmark.nu) | **A benchmark for embedding models**: recall, ranking quality, speed and size of the models you list in models.nuon (ONNX or LiteRT), against an offline baseline | enterprise plugin (--features litert for .tflite) |
+| [03-chat-app/app.nu](03-chat-app/app.nu) | **The storage layer of an LLM app**: a chat backend served with [http-nu](https://github.com/cablehead/http-nu), with a knowledge base, a semantic cache and the conversation history | enterprise plugin, Vector Search extension, http-nu |
+
+## Running them
+
+Build and register the plugin with the enterprise edition (`cargo build --features enterprise`,
+then `plugin add`), with nushell 0.117 (the version the plugin is built for). The Couchbase Lite
+Vector Search extension is a separate download from
+`https://packages.couchbase.com/releases/couchbase-lite-vector-search/`; unpack it and point to its
+directory:
+
+```nushell
+$env.CBLITE_VECTOR_SEARCH_PATH = "C:/path/to/couchbase-lite-vector-search/bin"
+
+nu examples/01-semantic-search.nu
+nu examples/02-prediction/triage.nu
+```
+
+The examples keep their data in `./example-data` (relative to where you run them). Examples 1 and 2
+delete their own folder when they start.
+
+For the chat app, [http-nu](https://github.com/cablehead/http-nu) 0.19 or later embeds the same
+nushell version as the plugin and can load it:
+
+```nushell
+http-nu --plugin path/to/nu_plugin_cbl.exe 127.0.0.1:3001 examples/03-chat-app/app.nu
+```
+
+```nushell
+http post --content-type application/json http://127.0.0.1:3001/chat {session: "s1", message: "How do I keep two databases in sync?"}
+# {answer: ..., source: "llm", documents: [...]}
+http post --content-type application/json http://127.0.0.1:3001/chat {session: "s1", message: "How can I keep two databases in sync?"}
+# {answer: ..., source: "cache", matched_question: ..., distance: 0.333}   <- no LLM call
+http get http://127.0.0.1:3001/history/s1
+```
+
+## Using real models
+
+The examples use stand-ins so they run anywhere. [embeddings.nu](embeddings.nu) is the one place to
+change:
+
+- **Embeddings**: a hashed bag of words by default, which finds shared words, not meaning. For real
+  embeddings with no server, load a sentence-embedding model into the plugin: set `EMBED_MODEL_FILE`
+  and `EMBED_TOKENIZER` to a model and its `tokenizer.json` (see `cbl embedder register`): an ONNX
+  model such as all-MiniLM-L6-v2, or, with a plugin built with `--features litert`, a `.tflite` one
+  such as IBM Granite or EmbeddingGemma (no tokenizer file for the MediaPipe BERT embedder, which
+  carries its vocabulary). Models that want prefixes (EmbeddingGemma: `EMBED_QUERY_PREFIX="task: search
+  result | query: "`, `EMBED_DOCUMENT_PREFIX="title: none | text: "`) get them from `EMBED_QUERY_PREFIX`
+  and `EMBED_DOCUMENT_PREFIX`. Or set
+  `EMBED_URL` (and `EMBED_MODEL`) to an Ollama-style embeddings endpoint, and `EMBED_DIM` to the
+  model's dimension (the vector indexes are created with that many dimensions).
+- **The LLM** in the chat app: a stub that quotes the best document by default. Set `LLM_URL` (and
+  `LLM_MODEL`) to an Ollama-style chat endpoint.
+- **The ONNX model** of example 2: `02-prediction/make_model.py` writes a tiny model with nothing but
+  the standard library. Export your own from your framework instead; the plugin passes the model the
+  list of numbers under the `input` key and returns the first output as `.score`
+  (`cbl prediction register <name> --onnx model.onnx --input-field ... --output-field ...`).
+
+## How the pieces fit
+
+- A **vector index** (example 1, 3) answers "which stored items are closest to this vector". *Eager*
+  indexes use a vector stored in the document; a *lazy* index asks you for the vectors (the text to
+  embed comes from `cbl vector index pending`, the vectors go back with `cbl vector index update`),
+  which keeps the embedding model outside the database.
+- **`PREDICTION()`** (example 2) runs a model per row, inside the query. ONNX models run on the CPU,
+  so they suit small models. An LLM belongs behind an inference server, called from your app.
+- The **chat app** (example 3) shows the pattern around an LLM: retrieve context from a vector
+  index (RAG), skip the LLM when a *semantically* similar question was already answered (the cache is
+  a vector index too), and keep the conversation, all in one local database that can also sync.
