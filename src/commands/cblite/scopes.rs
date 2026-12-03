@@ -3,10 +3,10 @@
 //! This module provides commands for managing scopes within databases.
 
 use crate::CouchbaseLitePlugin;
+use crate::ops::collection_ops;
+use collection_ops::CollectionOperations;
 use nu_plugin::{EngineInterface, EvaluatedCall, PluginCommand};
 use nu_protocol::{Category, Example, LabeledError, PipelineData, Signature, SyntaxShape, Value};
-use collection_ops::CollectionOperations;
-use crate::ops::collection_ops;
 
 /// Command to list all scopes in the database
 pub struct CBLScope;
@@ -19,8 +19,7 @@ impl PluginCommand for CBLScope {
     }
 
     fn signature(&self) -> Signature {
-        Signature::build("cbl scope")
-            .category(Category::Custom("couchbase".to_string()))
+        Signature::build("cbl scope").category(Category::Custom("couchbase".to_string()))
     }
 
     fn description(&self) -> &'static str {
@@ -35,13 +34,15 @@ impl PluginCommand for CBLScope {
         _input: PipelineData,
     ) -> Result<PipelineData, LabeledError> {
         let context = plugin.context.lock().unwrap();
-        let database = context.get_active_database()
-            .ok_or_else(|| LabeledError::new("No active database")
-                .with_label("Use 'cbl cbm use <name>' to select a database", call.head))?;
+        let database = context.get_active_database().ok_or_else(|| {
+            LabeledError::new("No active database")
+                .with_label("Use 'cbl cbm use <name>' to select a database", call.head)
+        })?;
 
-        let scope_names = database.scope_names()
-            .map_err(|e| LabeledError::new("Failed to get scopes")
-                .with_label(format!("Scope listing error: {}", e), call.head))?;
+        let scope_names = database.scope_names().map_err(|e| {
+            LabeledError::new("Failed to get scopes")
+                .with_label(format!("Scope listing error: {}", e), call.head)
+        })?;
 
         if scope_names.is_empty() {
             return Ok(nu_protocol::PipelineData::Value(
@@ -54,10 +55,19 @@ impl PluginCommand for CBLScope {
         for name_value in scope_names {
             let name = name_value.as_str();
             let record: Vec<(String, nu_protocol::Value)> = vec![
-                ("name".to_string(), nu_protocol::Value::string(name, call.head)),
-                ("type".to_string(), nu_protocol::Value::string("scope", call.head)),
+                (
+                    "name".to_string(),
+                    nu_protocol::Value::string(name, call.head),
+                ),
+                (
+                    "type".to_string(),
+                    nu_protocol::Value::string("scope", call.head),
+                ),
             ];
-            records.push(nu_protocol::Value::record(nu_protocol::Record::from_iter(record), call.head));
+            records.push(nu_protocol::Value::record(
+                nu_protocol::Record::from_iter(record),
+                call.head,
+            ));
         }
 
         Ok(nu_protocol::PipelineData::Value(
@@ -76,8 +86,7 @@ impl PluginCommand for CBLCollection {
     }
 
     fn signature(&self) -> Signature {
-        Signature::build("cbl collection")
-            .category(Category::Custom("couchbase".to_string()))
+        Signature::build("cbl collection").category(Category::Custom("couchbase".to_string()))
     }
 
     fn description(&self) -> &'static str {
@@ -188,7 +197,6 @@ impl PluginCommand for CblEnvCollectionDelete {
     }
 }
 
-
 pub struct CblEnvCollectionExist;
 
 impl PluginCommand for CblEnvCollectionExist {
@@ -227,7 +235,11 @@ impl PluginCommand for CblEnvCollectionExist {
         let scope = call.req::<String>(0)?;
         let collection = call.req::<String>(1)?;
         let context = plugin.get_context();
-        CollectionOperations::validate_collection_exists(&context, scope.as_str(), collection.as_str(), call.head)
+        CollectionOperations::validate_collection_exists(
+            &context,
+            scope.as_str(),
+            collection.as_str(),
+            call.head,
+        )
     }
 }
-

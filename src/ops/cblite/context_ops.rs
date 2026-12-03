@@ -41,7 +41,10 @@ impl ContextOperations {
         span: Span,
     ) -> Result<PipelineData, LabeledError> {
         context.set_scope(scope.clone());
-        Ok(SuccessFormatter::simple(&format!("Current scope set to '{}'", scope), span))
+        Ok(SuccessFormatter::simple(
+            &format!("Current scope set to '{}'", scope),
+            span,
+        ))
     }
 
     /// Set the current collection context
@@ -51,7 +54,10 @@ impl ContextOperations {
         span: Span,
     ) -> Result<PipelineData, LabeledError> {
         context.set_collection(collection.clone());
-        Ok(SuccessFormatter::simple(&format!("Current collection set to '{}'", collection), span))
+        Ok(SuccessFormatter::simple(
+            &format!("Current collection set to '{}'", collection),
+            span,
+        ))
     }
 
     /// Get current context information as a formatted string
@@ -116,7 +122,7 @@ mod tests {
             Arc::new(Mutex::new(None)),
             Arc::new(Mutex::new(false)),
             None,
-            None
+            None,
         );
 
         let result = ContextOperations::show_current_context(&context, Span::unknown());
@@ -134,7 +140,7 @@ mod tests {
             Arc::new(Mutex::new(None)),
             Arc::new(Mutex::new(false)),
             None,
-            None
+            None,
         );
 
         let result = ContextOperations::set_scope_context(

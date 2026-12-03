@@ -120,10 +120,18 @@ fn onnx_info(path: &Path) -> Result<ModelInfo, String> {
             outlets
                 .iter()
                 .filter_map(|o| typed.outlet_fact(*o).ok())
-                .map(|f| (onnx_dtype(&format!("{:?}", f.datum_type)), f.shape.iter().map(|d| d.to_string()).collect()))
+                .map(|f| {
+                    (
+                        onnx_dtype(&format!("{:?}", f.datum_type)),
+                        f.shape.iter().map(|d| d.to_string()).collect(),
+                    )
+                })
                 .collect()
         };
-        for (list, outlets) in [(&mut inputs, typed.input_outlets()), (&mut outputs, typed.output_outlets())] {
+        for (list, outlets) in [
+            (&mut inputs, typed.input_outlets()),
+            (&mut outputs, typed.output_outlets()),
+        ] {
             if let Ok(outlets) = outlets {
                 let found = facts(outlets);
                 if found.len() == list.len() {
@@ -249,11 +257,21 @@ fn tflite_info(path: &Path) -> Result<ModelInfo, String> {
         let signature = model.signature(i).map_err(fail("can't read the model"))?;
         let mut inputs = Vec::new();
         for (j, name) in names.inputs.iter().enumerate() {
-            inputs.push(tensor(name, signature.input_shape(j).map_err(fail("can't read the model"))?));
+            inputs.push(tensor(
+                name,
+                signature
+                    .input_shape(j)
+                    .map_err(fail("can't read the model"))?,
+            ));
         }
         let mut outputs = Vec::new();
         for (j, name) in names.outputs.iter().enumerate() {
-            outputs.push(tensor(name, signature.output_shape(j).map_err(fail("can't read the model"))?));
+            outputs.push(tensor(
+                name,
+                signature
+                    .output_shape(j)
+                    .map_err(fail("can't read the model"))?,
+            ));
         }
         signatures.push(SignatureInfo {
             name: names.key.clone(),
@@ -366,11 +384,17 @@ impl LitertInference {
         let _ = litert::set_global_log_severity(litert::LogSeverity::Error);
         let model = Model::from_file(path).map_err(fail("can't load the model"))?;
         let signature = model.signature(0).map_err(fail("can't read the model"))?;
-        let inputs = signature.input_count().map_err(fail("can't read the model"))?;
+        let inputs = signature
+            .input_count()
+            .map_err(fail("can't read the model"))?;
         if inputs != 1 {
-            return Err(format!("the model has {inputs} inputs: expected one (a list of numbers)"));
+            return Err(format!(
+                "the model has {inputs} inputs: expected one (a list of numbers)"
+            ));
         }
-        let input = signature.input_shape(0).map_err(fail("can't read the model"))?;
+        let input = signature
+            .input_shape(0)
+            .map_err(fail("can't read the model"))?;
         if input.element_type != ElementType::Float32 || input.dims.iter().any(|d| *d <= 0) {
             return Err(format!(
                 "the input is {:?} {:?}: expected float32 with fixed dimensions",
@@ -378,8 +402,15 @@ impl LitertInference {
             ));
         }
         let mut outputs = Vec::new();
-        for i in 0..signature.output_count().map_err(fail("can't read the model"))? {
-            outputs.push(signature.output_shape(i).map_err(fail("can't read the model"))?);
+        for i in 0..signature
+            .output_count()
+            .map_err(fail("can't read the model"))?
+        {
+            outputs.push(
+                signature
+                    .output_shape(i)
+                    .map_err(fail("can't read the model"))?,
+            );
         }
         match outputs.first() {
             Some(first) if first.element_type == ElementType::Float32 => {}

@@ -216,7 +216,9 @@ fn litert_input_names(model: &Path) -> Result<Vec<String>, String> {
         status
     };
     if result != 0 {
-        return Err(format!("can't read the names of the inputs (status {result})"));
+        return Err(format!(
+            "can't read the names of the inputs (status {result})"
+        ));
     }
     Ok(names)
 }
@@ -247,12 +249,26 @@ impl LitertRunner {
         let model = Model::from_file(model_path).map_err(fail("can't load the model"))?;
         let signature = model.signature(0).map_err(fail("can't read the model"))?;
         let mut inputs = Vec::new();
-        for i in 0..signature.input_count().map_err(fail("can't read the model"))? {
-            inputs.push(signature.input_shape(i).map_err(fail("can't read the model"))?);
+        for i in 0..signature
+            .input_count()
+            .map_err(fail("can't read the model"))?
+        {
+            inputs.push(
+                signature
+                    .input_shape(i)
+                    .map_err(fail("can't read the model"))?,
+            );
         }
         let mut outputs = Vec::new();
-        for i in 0..signature.output_count().map_err(fail("can't read the model"))? {
-            outputs.push(signature.output_shape(i).map_err(fail("can't read the model"))?);
+        for i in 0..signature
+            .output_count()
+            .map_err(fail("can't read the model"))?
+        {
+            outputs.push(
+                signature
+                    .output_shape(i)
+                    .map_err(fail("can't read the model"))?,
+            );
         }
 
         let names = litert_input_names(model_path)?;
@@ -278,7 +294,7 @@ impl LitertRunner {
             other => {
                 return Err(format!(
                     "the first input has the shape {other:?}: expected [1, tokens]"
-                ))
+                ));
             }
         };
         for (i, shape) in inputs.iter().enumerate() {
@@ -362,7 +378,11 @@ impl Runner for LitertRunner {
 
         let values = outputs[0].lock_for_read::<f32>().map_err(fail)?.to_vec();
         Ok(Output {
-            shape: self.outputs[0].dims.iter().map(|d| (*d).max(0) as usize).collect(),
+            shape: self.outputs[0]
+                .dims
+                .iter()
+                .map(|d| (*d).max(0) as usize)
+                .collect(),
             values,
         })
     }
@@ -419,7 +439,9 @@ fn attached_file(data: &[u8], wanted: &str) -> Result<Vec<u8>, String> {
             .ok_or("the attached archive is damaged")?;
         if name == wanted.as_bytes() {
             if method != 0 {
-                return Err(format!("{wanted} is compressed in the attached archive: not supported"));
+                return Err(format!(
+                    "{wanted} is compressed in the attached archive: not supported"
+                ));
             }
             let begin = local + 30 + u16_at(local + 26)? + u16_at(local + 28)?;
             return data
@@ -450,7 +472,11 @@ fn tokenizer_from_vocab(vocab: &str) -> Result<Tokenizer, String> {
     };
     let (cls, sep) = (id("[CLS]")?, id("[SEP]")?);
     let model = WordPiece::builder()
-        .vocab(ids.iter().map(|(token, id)| (token.clone(), *id)).collect::<ahash::AHashMap<_, _>>())
+        .vocab(
+            ids.iter()
+                .map(|(token, id)| (token.clone(), *id))
+                .collect::<ahash::AHashMap<_, _>>(),
+        )
         .unk_token("[UNK]".into())
         .build()
         .map_err(|e| format!("can't use the vocabulary: {e}"))?;
@@ -533,7 +559,8 @@ impl Embedder {
             if length < 3 {
                 return Err("the maximum length must be at least 3 tokens".into());
             }
-            let tokenizer = from_file(tokenizer.ok_or("an ONNX model needs a tokenizer.json (--tokenizer)")?)?;
+            let tokenizer =
+                from_file(tokenizer.ok_or("an ONNX model needs a tokenizer.json (--tokenizer)")?)?;
             (Box::new(OnnxRunner::load(model, length)?), tokenizer)
         };
 
@@ -592,9 +619,11 @@ impl Embedder {
             out
         };
         let mask = pad(encoding.get_attention_mask());
-        let output = self
-            .runner
-            .run(&pad(encoding.get_ids()), &mask, &pad(encoding.get_type_ids()))?;
+        let output = self.runner.run(
+            &pad(encoding.get_ids()),
+            &mask,
+            &pad(encoding.get_type_ids()),
+        )?;
 
         let mut vector: Vec<f32> = match output.shape.as_slice() {
             // one vector per token: pool them
@@ -604,7 +633,9 @@ impl Embedder {
                     let kept: Vec<usize> = (0..*tokens).filter(|t| mask[*t] == 1).collect();
                     let count = kept.len().max(1) as f32;
                     (0..*dim)
-                        .map(|d| kept.iter().map(|t| output.values[t * dim + d]).sum::<f32>() / count)
+                        .map(|d| {
+                            kept.iter().map(|t| output.values[t * dim + d]).sum::<f32>() / count
+                        })
                         .collect()
                 }
             },
@@ -613,7 +644,7 @@ impl Embedder {
             other => {
                 return Err(format!(
                     "the model's output has the shape {other:?}: expected [1, {length}, dim] or [1, dim]"
-                ))
+                ));
             }
         };
         if self.normalize {
@@ -722,8 +753,12 @@ mod tests {
 
     #[test]
     fn padding_does_not_change_the_vector() {
-        let short = load(8, Pooling::Mean, true).embed("peer replicate database").unwrap();
-        let long = load(64, Pooling::Mean, true).embed("peer replicate database").unwrap();
+        let short = load(8, Pooling::Mean, true)
+            .embed("peer replicate database")
+            .unwrap();
+        let long = load(64, Pooling::Mean, true)
+            .embed("peer replicate database")
+            .unwrap();
         for (a, b) in short.iter().zip(&long) {
             assert!((a - b).abs() < 1e-6, "{short:?} vs {long:?}");
         }
@@ -732,7 +767,9 @@ mod tests {
     #[test]
     fn a_text_longer_than_the_maximum_is_cut_not_refused() {
         let embedder = load(5, Pooling::Mean, true);
-        let v = embedder.embed("cat dog sync database peer replicate blob image").unwrap();
+        let v = embedder
+            .embed("cat dog sync database peer replicate blob image")
+            .unwrap();
         assert_eq!(v.len(), 16);
         // [CLS] cat dog sync [SEP]: only the first words are kept
         let kept = embedder.embed("cat dog sync").unwrap();
@@ -746,10 +783,16 @@ mod tests {
         assert!((cls[2] - 1.0).abs() < 1e-6, "{cls:?}");
         // without normalization the mean of 4 one-hot vectors has entries of 1/4
         let raw = load(16, Pooling::Mean, false).embed("cat dog").unwrap();
-        assert!(raw.iter().all(|x| *x == 0.0 || (*x - 0.25).abs() < 1e-6), "{raw:?}");
+        assert!(
+            raw.iter().all(|x| *x == 0.0 || (*x - 0.25).abs() < 1e-6),
+            "{raw:?}"
+        );
         // subword pieces are tokens too: "cats" is "cat" + "##s"
         let pieces = load(16, Pooling::Mean, false).embed("cats").unwrap();
-        assert!((pieces[4] - 0.25).abs() < 1e-6 && (pieces[14] - 0.25).abs() < 1e-6, "{pieces:?}");
+        assert!(
+            (pieces[4] - 0.25).abs() < 1e-6 && (pieces[14] - 0.25).abs() < 1e-6,
+            "{pieces:?}"
+        );
     }
 
     #[test]
@@ -802,10 +845,15 @@ mod tests {
         let mut directory = Vec::new();
         for (name, content) in files {
             let offset = data.len() as u32;
-            let (size, name_length) = ((content.len() as u32).to_le_bytes(), (name.len() as u16).to_le_bytes());
+            let (size, name_length) = (
+                (content.len() as u32).to_le_bytes(),
+                (name.len() as u16).to_le_bytes(),
+            );
             // local file header: signature, version, flags, method (0 = stored), time, date, crc,
             // compressed size, size, name length, extra length
-            data.extend([0x50, 0x4b, 0x03, 0x04, 20, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+            data.extend([
+                0x50, 0x4b, 0x03, 0x04, 20, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+            ]);
             data.extend(size);
             data.extend(size);
             data.extend(name_length);
@@ -815,7 +863,9 @@ mod tests {
 
             // central directory entry: signature, versions, flags, method, time, date, crc, sizes,
             // name length, extra length, comment length, disk, attributes, offset of the local header
-            directory.extend([0x50, 0x4b, 0x01, 0x02, 20, 0, 20, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+            directory.extend([
+                0x50, 0x4b, 0x01, 0x02, 20, 0, 20, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+            ]);
             directory.extend(size);
             directory.extend(size);
             directory.extend(name_length);
@@ -837,12 +887,30 @@ mod tests {
     #[test]
     fn a_file_is_found_in_an_archive_attached_after_other_data() {
         let mut model = vec![7u8; 1000]; // the start of the file: not part of the archive
-        model.extend(stored_zip(&[("metadata.json", b"{}"), ("vocab.txt", b"[PAD]\n[UNK]\n")]));
-        assert_eq!(attached_file(&model, "vocab.txt").unwrap(), b"[PAD]\n[UNK]\n");
+        model.extend(stored_zip(&[
+            ("metadata.json", b"{}"),
+            ("vocab.txt", b"[PAD]\n[UNK]\n"),
+        ]));
+        assert_eq!(
+            attached_file(&model, "vocab.txt").unwrap(),
+            b"[PAD]\n[UNK]\n"
+        );
         assert_eq!(attached_file(&model, "metadata.json").unwrap(), b"{}");
-        assert!(attached_file(&model, "other.txt").unwrap_err().contains("no other.txt"));
-        assert!(attached_file(&[1, 2, 3], "vocab.txt").unwrap_err().contains("no attached archive"));
-        assert!(attached_file(&[0u8; 500], "vocab.txt").unwrap_err().contains("no attached archive"));
+        assert!(
+            attached_file(&model, "other.txt")
+                .unwrap_err()
+                .contains("no other.txt")
+        );
+        assert!(
+            attached_file(&[1, 2, 3], "vocab.txt")
+                .unwrap_err()
+                .contains("no attached archive")
+        );
+        assert!(
+            attached_file(&[0u8; 500], "vocab.txt")
+                .unwrap_err()
+                .contains("no attached archive")
+        );
     }
 
     #[test]
@@ -856,8 +924,15 @@ mod tests {
             assert_eq!(a.get_ids(), b.get_ids(), "{text:?}");
         }
         // [CLS] cat ##s [SEP]
-        assert_eq!(from_vocab.encode("cats", true).unwrap().get_ids(), [2, 4, 14, 3]);
-        assert!(tokenizer_from_vocab("a\nb\n").unwrap_err().contains("no [CLS]"));
+        assert_eq!(
+            from_vocab.encode("cats", true).unwrap().get_ids(),
+            [2, 4, 14, 3]
+        );
+        assert!(
+            tokenizer_from_vocab("a\nb\n")
+                .unwrap_err()
+                .contains("no [CLS]")
+        );
     }
 
     /// The MediaPipe BERT embedder (bert_embedder.tflite) run by LiteRT, when the file and the LiteRT
@@ -876,13 +951,20 @@ mod tests {
         assert_eq!(embedder.max_length(), 128);
         assert_eq!(embedder.dimension(), 512);
 
-        let query = embedder.embed("How do I keep two databases in sync?").unwrap();
+        let query = embedder
+            .embed("How do I keep two databases in sync?")
+            .unwrap();
         assert!((dot(&query, &query) - 1.0).abs() < 1e-4, "unit length");
         // this model is anisotropic (unrelated sentences score high), so only the order is checked
-        let related = embedder.embed("Syncing data between two databases").unwrap();
+        let related = embedder
+            .embed("Syncing data between two databases")
+            .unwrap();
         let unrelated = embedder.embed("The cat sat on the mat.").unwrap();
         let (related, unrelated) = (dot(&query, &related), dot(&query, &unrelated));
-        assert!(related > unrelated, "related {related}, unrelated {unrelated}");
+        assert!(
+            related > unrelated,
+            "related {related}, unrelated {unrelated}"
+        );
         // a length that isn't the model's is refused
         let err = Embedder::load(Path::new(&path), None, Some(64), Pooling::Mean, true)
             .err()
@@ -911,12 +993,17 @@ mod tests {
         assert_eq!(embedder.runtime(), "litert");
         assert_eq!(embedder.max_length(), 512);
         assert_eq!(embedder.dimension(), 768);
-        let query = embedder.embed("How do I keep two databases in sync?").unwrap();
+        let query = embedder
+            .embed("How do I keep two databases in sync?")
+            .unwrap();
         let score = |text: &str| dot(&query, &embedder.embed(text).unwrap());
         let paraphrase = score("Syncing data between two databases");
         let unrelated = score("Boil the pasta in salted water.");
         // TensorFlow Lite gives 0.9698 and 0.7261
-        assert!((paraphrase - 0.9698).abs() < 0.01, "paraphrase {paraphrase}");
+        assert!(
+            (paraphrase - 0.9698).abs() < 0.01,
+            "paraphrase {paraphrase}"
+        );
         assert!((unrelated - 0.7261).abs() < 0.01, "unrelated {unrelated}");
     }
 
@@ -944,11 +1031,21 @@ mod tests {
         let query = embedder
             .embed("task: search result | query: How do I keep two databases in sync?")
             .unwrap();
-        let score = |text: &str| dot(&query, &embedder.embed(&format!("title: none | text: {text}")).unwrap());
+        let score = |text: &str| {
+            dot(
+                &query,
+                &embedder
+                    .embed(&format!("title: none | text: {text}"))
+                    .unwrap(),
+            )
+        };
         let paraphrase = score("Syncing data between two databases");
         let unrelated = score("Boil the pasta in salted water.");
         // TensorFlow Lite gives 0.7504 and 0.0233
-        assert!((paraphrase - 0.7504).abs() < 0.01, "paraphrase {paraphrase}");
+        assert!(
+            (paraphrase - 0.7504).abs() < 0.01,
+            "paraphrase {paraphrase}"
+        );
         assert!((unrelated - 0.0233).abs() < 0.01, "unrelated {unrelated}");
     }
 }

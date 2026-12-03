@@ -24,12 +24,14 @@ impl QueryOperations {
         span: Span,
     ) -> Result<PipelineData, LabeledError> {
         // Validate active database
-        let database = context.get_active_database()
-            .ok_or_else(|| LabeledError::new("No active database")
-                .with_label("Use 'cbl-cbm use <database>' to select a database", span))?;
+        let database = context.get_active_database().ok_or_else(|| {
+            LabeledError::new("No active database")
+                .with_label("Use 'cbl-cbm use <database>' to select a database", span)
+        })?;
 
         // Prepare the final query with context substitution and limit
-        let mut final_query = crate::commands::utils::substitute_context_placeholders(&query_str, context);
+        let mut final_query =
+            crate::commands::utils::substitute_context_placeholders(&query_str, context);
 
         if let Some(l) = limit {
             if !final_query.to_uppercase().contains("LIMIT") {
@@ -42,13 +44,20 @@ impl QueryOperations {
         }
 
         // Create and execute the query
-        let query = couchbase_lite::Query::new(&database, couchbase_lite::QueryLanguage::N1QL, &final_query)
-            .map_err(|e| LabeledError::new("Query creation failed")
-                .with_label(format!("Query error: {}", e), span))?;
+        let query = couchbase_lite::Query::new(
+            &database,
+            couchbase_lite::QueryLanguage::N1QL,
+            &final_query,
+        )
+        .map_err(|e| {
+            LabeledError::new("Query creation failed")
+                .with_label(format!("Query error: {}", e), span)
+        })?;
 
-        let result_set = query.execute()
-            .map_err(|e| LabeledError::new("Query execution failed")
-                .with_label(format!("Database error: {}", e), span))?;
+        let result_set = query.execute().map_err(|e| {
+            LabeledError::new("Query execution failed")
+                .with_label(format!("Database error: {}", e), span)
+        })?;
 
         // Process results
         Self::process_query_results(result_set, explain, span)
@@ -68,8 +77,17 @@ impl QueryOperations {
         span: Span,
     ) -> Result<PipelineData, LabeledError> {
         Self::execute_query_with_bindings(
-            context, query_str, limit, explain, db_name, db_path, _encryption_key, scope,
-            collection, None, span,
+            context,
+            query_str,
+            limit,
+            explain,
+            db_name,
+            db_path,
+            _encryption_key,
+            scope,
+            collection,
+            None,
+            span,
         )
     }
 
@@ -101,7 +119,8 @@ impl QueryOperations {
         )?;
 
         // Prepare the final query with context substitution and limit
-        let mut final_query = crate::commands::utils::substitute_context_placeholders(&query_str, context);
+        let mut final_query =
+            crate::commands::utils::substitute_context_placeholders(&query_str, context);
 
         // Override scope and collection if provided
         if let Some(scope_val) = scope {
@@ -124,19 +143,27 @@ impl QueryOperations {
         }
 
         // Create and execute the query
-        let mut query = couchbase_lite::Query::new(&database, couchbase_lite::QueryLanguage::N1QL, &final_query)
-            .map_err(|e| LabeledError::new("Query creation failed")
-                .with_label(format!("Query error: {}", e), span))?;
+        let mut query = couchbase_lite::Query::new(
+            &database,
+            couchbase_lite::QueryLanguage::N1QL,
+            &final_query,
+        )
+        .map_err(|e| {
+            LabeledError::new("Query creation failed")
+                .with_label(format!("Query error: {}", e), span)
+        })?;
 
         if let Some(bindings) = bindings {
-            let parameters = crate::fleece_nu::record_to_dict(bindings, span)
-                .map_err(|e| LabeledError::new("Invalid query parameters").with_label(e.to_string(), span))?;
+            let parameters = crate::fleece_nu::record_to_dict(bindings, span).map_err(|e| {
+                LabeledError::new("Invalid query parameters").with_label(e.to_string(), span)
+            })?;
             query.set_parameters(&parameters);
         }
 
-        let result_set = query.execute()
-            .map_err(|e| LabeledError::new("Query execution failed")
-                .with_label(format!("Database error: {}", e), span))?;
+        let result_set = query.execute().map_err(|e| {
+            LabeledError::new("Query execution failed")
+                .with_label(format!("Database error: {}", e), span)
+        })?;
 
         // Process results
         Self::process_query_results(result_set, explain, span)
@@ -157,7 +184,10 @@ impl QueryOperations {
                 records.push(nu_protocol::Value::string(explain_result, span));
             } else {
                 // For regular queries, parse the JSON result and convert to Nushell value
-                records.push(crate::fleece_nu::fleece_to_nu(result.as_dict().as_value(), span));
+                records.push(crate::fleece_nu::fleece_to_nu(
+                    result.as_dict().as_value(),
+                    span,
+                ));
             }
         }
 
@@ -165,9 +195,15 @@ impl QueryOperations {
             Ok(SuccessFormatter::simple("No results", span))
         } else if records.len() == 1 && !explain {
             // If single result and not an explain query, return the record directly
-            Ok(PipelineData::Value(records.into_iter().next().unwrap(), None))
+            Ok(PipelineData::Value(
+                records.into_iter().next().unwrap(),
+                None,
+            ))
         } else {
-            Ok(PipelineData::Value(nu_protocol::Value::list(records, span), None))
+            Ok(PipelineData::Value(
+                nu_protocol::Value::list(records, span),
+                None,
+            ))
         }
     }
 
@@ -257,5 +293,4 @@ mod tests {
         assert!(result.is_err());
         // Should fail because no active database is set
     }
-    
 }

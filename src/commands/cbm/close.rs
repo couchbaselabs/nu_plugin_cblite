@@ -6,7 +6,6 @@ use nu_protocol::{Category, LabeledError, PipelineData, Signature, Value};
 pub struct CBMClose;
 
 impl PluginCommand for CBMClose {
-
     type Plugin = CouchbaseLitePlugin;
 
     fn name(&self) -> &'static str {
@@ -14,15 +13,20 @@ impl PluginCommand for CBMClose {
     }
 
     fn signature(&self) -> Signature {
-        Signature::build("cbm close")
-            .category(Category::Custom("couchbase".to_string()))
+        Signature::build("cbm close").category(Category::Custom("couchbase".to_string()))
     }
 
     fn description(&self) -> &'static str {
         "Close the cbm plugin"
     }
 
-    fn run(&self, plugin: &Self::Plugin, engine: &EngineInterface, call: &EvaluatedCall, _input: PipelineData) -> Result<PipelineData, LabeledError> {
+    fn run(
+        &self,
+        plugin: &Self::Plugin,
+        engine: &EngineInterface,
+        call: &EvaluatedCall,
+        _input: PipelineData,
+    ) -> Result<PipelineData, LabeledError> {
         // Disable GC during cleanup operations
         if let Err(e) = engine.set_gc_disabled(true) {
             eprintln!("Warning: Failed to disable GC: {}", e);

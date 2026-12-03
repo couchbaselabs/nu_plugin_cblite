@@ -1,5 +1,7 @@
-
-use crate::ops::expiration_ops; use crate::CouchbaseLitePlugin; use nu_plugin::{EvaluatedCall, PluginCommand}; use nu_protocol::{Category, Example, LabeledError, PipelineData, Signature, SyntaxShape};
+use crate::CouchbaseLitePlugin;
+use crate::ops::expiration_ops;
+use nu_plugin::{EvaluatedCall, PluginCommand};
+use nu_protocol::{Category, Example, LabeledError, PipelineData, Signature, SyntaxShape};
 
 pub struct CblDocSetExpiration;
 
@@ -13,12 +15,41 @@ impl PluginCommand for CblDocSetExpiration {
     fn signature(&self) -> Signature {
         Signature::build(self.name())
             .required("id", SyntaxShape::String, "Document ID")
-            .required("expiration", SyntaxShape::String, "Expiration time (e.g., '30d', '24h', '3600s' or datetime)")
-            .named("database", SyntaxShape::String, "Database name (uses context if not provided)", Some('d'))
-            .named("path", SyntaxShape::String, "Database path (uses context if not provided)", Some('p'))
-            .named("encryption-key", SyntaxShape::String, "Database encryption key (uses context if not provided)", Some('k'))
-            .named("scope", SyntaxShape::String, "Scope name (uses context if not provided)", Some('s'))
-            .named("collection", SyntaxShape::String, "Collection name (uses context if not provided)", Some('c'))
+            .required(
+                "expiration",
+                SyntaxShape::String,
+                "Expiration time (e.g., '30d', '24h', '3600s' or datetime)",
+            )
+            .named(
+                "database",
+                SyntaxShape::String,
+                "Database name (uses context if not provided)",
+                Some('d'),
+            )
+            .named(
+                "path",
+                SyntaxShape::String,
+                "Database path (uses context if not provided)",
+                Some('p'),
+            )
+            .named(
+                "encryption-key",
+                SyntaxShape::String,
+                "Database encryption key (uses context if not provided)",
+                Some('k'),
+            )
+            .named(
+                "scope",
+                SyntaxShape::String,
+                "Scope name (uses context if not provided)",
+                Some('s'),
+            )
+            .named(
+                "collection",
+                SyntaxShape::String,
+                "Collection name (uses context if not provided)",
+                Some('c'),
+            )
             .category(Category::Database)
     }
 
@@ -66,18 +97,35 @@ impl PluginCommand for CblDocSetExpiration {
         let context = plugin.get_context();
 
         // Try to parse as duration first, then as datetime
-        if let Ok(seconds) = expiration_ops::ExpirationOperations::parse_duration(&expiration, call.head) {
+        if let Ok(seconds) =
+            expiration_ops::ExpirationOperations::parse_duration(&expiration, call.head)
+        {
             expiration_ops::ExpirationOperations::set_expiration_with_params(
-                &context, doc_id, seconds, db_name, db_path, encryption_key, scope, collection, call.head
+                &context,
+                doc_id,
+                seconds,
+                db_name,
+                db_path,
+                encryption_key,
+                scope,
+                collection,
+                call.head,
             )
         } else {
             // Try parsing as datetime
             expiration_ops::ExpirationOperations::set_expiration_datetime(
-                &context, doc_id, db_name, db_path, encryption_key, scope, collection, expiration, call.head
+                &context,
+                doc_id,
+                db_name,
+                db_path,
+                encryption_key,
+                scope,
+                collection,
+                expiration,
+                call.head,
             )
         }
     }
-
 }
 
 pub struct CblDocGetExpiration;
@@ -92,11 +140,36 @@ impl PluginCommand for CblDocGetExpiration {
     fn signature(&self) -> Signature {
         Signature::build(self.name())
             .required("id", SyntaxShape::String, "Document ID")
-            .named("database", SyntaxShape::String, "Database name (uses context if not provided)", Some('d'))
-            .named("path", SyntaxShape::String, "Database path (uses context if not provided)", Some('p'))
-            .named("encryption-key", SyntaxShape::String, "Database encryption key (uses context if not provided)", Some('k'))
-            .named("scope", SyntaxShape::String, "Scope name (uses context if not provided)", Some('s'))
-            .named("collection", SyntaxShape::String, "Collection name (uses context if not provided)", Some('c'))
+            .named(
+                "database",
+                SyntaxShape::String,
+                "Database name (uses context if not provided)",
+                Some('d'),
+            )
+            .named(
+                "path",
+                SyntaxShape::String,
+                "Database path (uses context if not provided)",
+                Some('p'),
+            )
+            .named(
+                "encryption-key",
+                SyntaxShape::String,
+                "Database encryption key (uses context if not provided)",
+                Some('k'),
+            )
+            .named(
+                "scope",
+                SyntaxShape::String,
+                "Scope name (uses context if not provided)",
+                Some('s'),
+            )
+            .named(
+                "collection",
+                SyntaxShape::String,
+                "Collection name (uses context if not provided)",
+                Some('c'),
+            )
             .category(Category::Database)
     }
 
@@ -130,10 +203,16 @@ impl PluginCommand for CblDocGetExpiration {
 
         let context = plugin.get_context();
         expiration_ops::ExpirationOperations::get_expiration_with_params(
-            &context, doc_id, db_name, db_path, encryption_key, scope, collection, call.head
+            &context,
+            doc_id,
+            db_name,
+            db_path,
+            encryption_key,
+            scope,
+            collection,
+            call.head,
         )
     }
-
 }
 
 pub struct CblDocRemoveExpiration;
@@ -148,11 +227,36 @@ impl PluginCommand for CblDocRemoveExpiration {
     fn signature(&self) -> Signature {
         Signature::build(self.name())
             .required("id", SyntaxShape::String, "Document ID")
-            .named("database", SyntaxShape::String, "Database name (uses context if not provided)", Some('d'))
-            .named("path", SyntaxShape::String, "Database path (uses context if not provided)", Some('p'))
-            .named("encryption-key", SyntaxShape::String, "Database encryption key (uses context if not provided)", Some('k'))
-            .named("scope", SyntaxShape::String, "Scope name (uses context if not provided)", Some('s'))
-            .named("collection", SyntaxShape::String, "Collection name (uses context if not provided)", Some('c'))
+            .named(
+                "database",
+                SyntaxShape::String,
+                "Database name (uses context if not provided)",
+                Some('d'),
+            )
+            .named(
+                "path",
+                SyntaxShape::String,
+                "Database path (uses context if not provided)",
+                Some('p'),
+            )
+            .named(
+                "encryption-key",
+                SyntaxShape::String,
+                "Database encryption key (uses context if not provided)",
+                Some('k'),
+            )
+            .named(
+                "scope",
+                SyntaxShape::String,
+                "Scope name (uses context if not provided)",
+                Some('s'),
+            )
+            .named(
+                "collection",
+                SyntaxShape::String,
+                "Collection name (uses context if not provided)",
+                Some('c'),
+            )
             .category(Category::Database)
     }
 
@@ -186,8 +290,14 @@ impl PluginCommand for CblDocRemoveExpiration {
 
         let context = plugin.get_context();
         expiration_ops::ExpirationOperations::remove_expiration_with_params(
-            &context, doc_id, db_name, db_path, encryption_key, scope, collection, call.head
+            &context,
+            doc_id,
+            db_name,
+            db_path,
+            encryption_key,
+            scope,
+            collection,
+            call.head,
         )
     }
-
 }

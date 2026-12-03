@@ -92,22 +92,30 @@ impl VectorOperations {
         validate_index_name(&index_name)?;
         validate_dimensions(dimensions)?;
 
-        let (database, scope_name, collection_name) =
-            get_database_scope_collection_with_params(context, db_name, db_path, scope, collection, span)?;
+        let (database, scope_name, collection_name) = get_database_scope_collection_with_params(
+            context, db_name, db_path, scope, collection, span,
+        )?;
 
         let scope = database
             .scope(scope_name)
-            .map_err(|e| LabeledError::new("Failed to get scope")
-                .with_label(format!("Scope error: {e}"), span))?
-            .ok_or_else(|| LabeledError::new("Scope not found")
-                .with_label("Scope does not exist", span))?;
+            .map_err(|e| {
+                LabeledError::new("Failed to get scope")
+                    .with_label(format!("Scope error: {e}"), span)
+            })?
+            .ok_or_else(|| {
+                LabeledError::new("Scope not found").with_label("Scope does not exist", span)
+            })?;
 
         let collection = scope
             .collection(collection_name)
-            .map_err(|e| LabeledError::new("Failed to get collection")
-                .with_label(format!("Collection error: {e}"), span))?
-            .ok_or_else(|| LabeledError::new("Collection not found")
-                .with_label("Collection does not exist", span))?;
+            .map_err(|e| {
+                LabeledError::new("Failed to get collection")
+                    .with_label(format!("Collection error: {e}"), span)
+            })?
+            .ok_or_else(|| {
+                LabeledError::new("Collection not found")
+                    .with_label("Collection does not exist", span)
+            })?;
 
         let centroids_val = centroids
             .unwrap_or_else(|| ((dimensions as f64).sqrt().ceil() as i64).max(2))
@@ -154,10 +162,15 @@ impl VectorOperations {
 
         collection
             .create_vector_index(&index_name, &config)
-            .map_err(|e| LabeledError::new("Failed to create vector index")
-                .with_label(format!("{e}"), span))?;
+            .map_err(|e| {
+                LabeledError::new("Failed to create vector index").with_label(format!("{e}"), span)
+            })?;
 
-        Ok(SuccessFormatter::with_name("Vector index", &index_name, span))
+        Ok(SuccessFormatter::with_name(
+            "Vector index",
+            &index_name,
+            span,
+        ))
     }
 
     // ── pending_entries ───────────────────────────────────────────────────────
@@ -187,33 +200,38 @@ impl VectorOperations {
         collection: Option<String>,
         span: Span,
     ) -> Result<PipelineData, LabeledError> {
-        let (database, scope_name, collection_name) =
-            get_database_scope_collection_with_params(context, db_name, db_path, scope, collection, span)?;
+        let (database, scope_name, collection_name) = get_database_scope_collection_with_params(
+            context, db_name, db_path, scope, collection, span,
+        )?;
 
         let scope = database
             .scope(scope_name)
-            .map_err(|e| LabeledError::new("Failed to get scope")
-                .with_label(format!("Scope error: {e}"), span))?
-            .ok_or_else(|| LabeledError::new("Scope not found")
-                .with_label("Scope does not exist", span))?;
+            .map_err(|e| {
+                LabeledError::new("Failed to get scope")
+                    .with_label(format!("Scope error: {e}"), span)
+            })?
+            .ok_or_else(|| {
+                LabeledError::new("Scope not found").with_label("Scope does not exist", span)
+            })?;
 
         let collection = scope
             .collection(collection_name)
-            .map_err(|e| LabeledError::new("Failed to get collection")
-                .with_label(format!("Collection error: {e}"), span))?
-            .ok_or_else(|| LabeledError::new("Collection not found")
-                .with_label("Collection does not exist", span))?;
+            .map_err(|e| {
+                LabeledError::new("Failed to get collection")
+                    .with_label(format!("Collection error: {e}"), span)
+            })?
+            .ok_or_else(|| {
+                LabeledError::new("Collection not found")
+                    .with_label("Collection does not exist", span)
+            })?;
 
-        let index = collection
-            .get_index(&index_name)
-            .map_err(|e| LabeledError::new("Failed to get index")
-                .with_label(format!("{e}"), span))?;
+        let index = collection.get_index(&index_name).map_err(|e| {
+            LabeledError::new("Failed to get index").with_label(format!("{e}"), span)
+        })?;
 
-        let updater = match index
-            .begin_update(ALL_PENDING)
-            .map_err(|e| LabeledError::new("Failed to begin index update")
-                .with_label(format!("{e}"), span))?
-        {
+        let updater = match index.begin_update(ALL_PENDING).map_err(|e| {
+            LabeledError::new("Failed to begin index update").with_label(format!("{e}"), span)
+        })? {
             Some(u) => u,
             None => {
                 return Ok(PipelineData::Value(Value::list(vec![], span), None));
@@ -261,33 +279,38 @@ impl VectorOperations {
         collection: Option<String>,
         span: Span,
     ) -> Result<PipelineData, LabeledError> {
-        let (database, scope_name, collection_name) =
-            get_database_scope_collection_with_params(context, db_name, db_path, scope, collection, span)?;
+        let (database, scope_name, collection_name) = get_database_scope_collection_with_params(
+            context, db_name, db_path, scope, collection, span,
+        )?;
 
         let scope = database
             .scope(scope_name)
-            .map_err(|e| LabeledError::new("Failed to get scope")
-                .with_label(format!("Scope error: {e}"), span))?
-            .ok_or_else(|| LabeledError::new("Scope not found")
-                .with_label("Scope does not exist", span))?;
+            .map_err(|e| {
+                LabeledError::new("Failed to get scope")
+                    .with_label(format!("Scope error: {e}"), span)
+            })?
+            .ok_or_else(|| {
+                LabeledError::new("Scope not found").with_label("Scope does not exist", span)
+            })?;
 
         let collection = scope
             .collection(collection_name)
-            .map_err(|e| LabeledError::new("Failed to get collection")
-                .with_label(format!("Collection error: {e}"), span))?
-            .ok_or_else(|| LabeledError::new("Collection not found")
-                .with_label("Collection does not exist", span))?;
+            .map_err(|e| {
+                LabeledError::new("Failed to get collection")
+                    .with_label(format!("Collection error: {e}"), span)
+            })?
+            .ok_or_else(|| {
+                LabeledError::new("Collection not found")
+                    .with_label("Collection does not exist", span)
+            })?;
 
-        let index = collection
-            .get_index(&index_name)
-            .map_err(|e| LabeledError::new("Failed to get index")
-                .with_label(format!("{e}"), span))?;
+        let index = collection.get_index(&index_name).map_err(|e| {
+            LabeledError::new("Failed to get index").with_label(format!("{e}"), span)
+        })?;
 
-        let updater = match index
-            .begin_update(ALL_PENDING)
-            .map_err(|e| LabeledError::new("Failed to begin index update")
-                .with_label(format!("{e}"), span))?
-        {
+        let updater = match index.begin_update(ALL_PENDING).map_err(|e| {
+            LabeledError::new("Failed to begin index update").with_label(format!("{e}"), span)
+        })? {
             Some(u) => u,
             None => {
                 return Ok(SuccessFormatter::simple(
@@ -325,7 +348,8 @@ impl VectorOperations {
                     .get("index")
                     .ok_or_else(|| LabeledError::new("Missing 'index' field in record"))?
                     .as_int()
-                    .map_err(|_| LabeledError::new("'index' field must be an integer"))? as usize;
+                    .map_err(|_| LabeledError::new("'index' field must be an integer"))?
+                    as usize;
 
                 if idx >= pending {
                     return Err(LabeledError::new(format!(
@@ -341,10 +365,10 @@ impl VectorOperations {
 
             // Apply vectors.
             for (idx, floats) in &pairs {
-                updater
-                    .set_vector(*idx, floats)
-                    .map_err(|e| LabeledError::new("Failed to set vector")
-                        .with_label(format!("Entry {idx}: {e}"), span))?;
+                updater.set_vector(*idx, floats).map_err(|e| {
+                    LabeledError::new("Failed to set vector")
+                        .with_label(format!("Entry {idx}: {e}"), span)
+                })?;
                 updated += 1;
             }
 
@@ -371,18 +395,17 @@ impl VectorOperations {
             for (i, record) in records.iter().enumerate() {
                 let vector = extract_vector(record, i, span)?;
                 let floats: Vec<f32> = vector.iter().map(|v| *v as f32).collect();
-                updater
-                    .set_vector(i, &floats)
-                    .map_err(|e| LabeledError::new("Failed to set vector")
-                        .with_label(format!("Entry {i}: {e}"), span))?;
+                updater.set_vector(i, &floats).map_err(|e| {
+                    LabeledError::new("Failed to set vector")
+                        .with_label(format!("Entry {i}: {e}"), span)
+                })?;
             }
             updated = pending;
         }
 
-        updater
-            .finish()
-            .map_err(|e| LabeledError::new("Failed to finish index update")
-                .with_label(format!("{e}"), span))?;
+        updater.finish().map_err(|e| {
+            LabeledError::new("Failed to finish index update").with_label(format!("{e}"), span)
+        })?;
 
         Ok(SuccessFormatter::simple(
             &format!("Updated {updated} vectors in index '{index_name}'"),
@@ -415,9 +438,9 @@ impl VectorOperations {
         // fails ("Wrong number of arguments to array_of()").
         let vector_param = "$vector";
         let avd = match (metric.as_deref(), index_name.as_deref()) {
-            (Some(m), Some(idx)) => format!(
-                "APPROX_VECTOR_DISTANCE({field}, {vector_param}, \"{m}\", \"{idx}\")"
-            ),
+            (Some(m), Some(idx)) => {
+                format!("APPROX_VECTOR_DISTANCE({field}, {vector_param}, \"{m}\", \"{idx}\")")
+            }
             (Some(m), None) => {
                 format!("APPROX_VECTOR_DISTANCE({field}, {vector_param}, \"{m}\")")
             }
@@ -445,8 +468,17 @@ impl VectorOperations {
         };
 
         crate::ops::query_ops::QueryOperations::execute_query_with_bindings(
-            context, query, Some(limit), false, db_name, db_path, None, None, None,
-            Some(&bindings), span,
+            context,
+            query,
+            Some(limit),
+            false,
+            db_name,
+            db_path,
+            None,
+            None,
+            None,
+            Some(&bindings),
+            span,
         )
     }
 
@@ -460,27 +492,34 @@ impl VectorOperations {
         collection: Option<String>,
         span: Span,
     ) -> Result<PipelineData, LabeledError> {
-        let (database, scope_name, collection_name) =
-            get_database_scope_collection_with_params(context, db_name, db_path, scope, collection, span)?;
+        let (database, scope_name, collection_name) = get_database_scope_collection_with_params(
+            context, db_name, db_path, scope, collection, span,
+        )?;
 
         let scope = database
             .scope(scope_name)
-            .map_err(|e| LabeledError::new("Failed to get scope")
-                .with_label(format!("Scope error: {e}"), span))?
-            .ok_or_else(|| LabeledError::new("Scope not found")
-                .with_label("Scope does not exist", span))?;
+            .map_err(|e| {
+                LabeledError::new("Failed to get scope")
+                    .with_label(format!("Scope error: {e}"), span)
+            })?
+            .ok_or_else(|| {
+                LabeledError::new("Scope not found").with_label("Scope does not exist", span)
+            })?;
 
         let collection = scope
             .collection(collection_name)
-            .map_err(|e| LabeledError::new("Failed to get collection")
-                .with_label(format!("Collection error: {e}"), span))?
-            .ok_or_else(|| LabeledError::new("Collection not found")
-                .with_label("Collection does not exist", span))?;
+            .map_err(|e| {
+                LabeledError::new("Failed to get collection")
+                    .with_label(format!("Collection error: {e}"), span)
+            })?
+            .ok_or_else(|| {
+                LabeledError::new("Collection not found")
+                    .with_label("Collection does not exist", span)
+            })?;
 
-        let index_names = collection
-            .get_index_names()
-            .map_err(|e| LabeledError::new("Failed to list indexes")
-                .with_label(format!("{e}"), span))?;
+        let index_names = collection.get_index_names().map_err(|e| {
+            LabeledError::new("Failed to list indexes").with_label(format!("{e}"), span)
+        })?;
 
         let rows: Vec<Value> = index_names
             .iter()
@@ -516,29 +555,40 @@ impl VectorOperations {
     ) -> Result<PipelineData, LabeledError> {
         validate_index_name(&index_name)?;
 
-        let (database, scope_name, collection_name) =
-            get_database_scope_collection_with_params(context, db_name, db_path, scope, collection, span)?;
+        let (database, scope_name, collection_name) = get_database_scope_collection_with_params(
+            context, db_name, db_path, scope, collection, span,
+        )?;
 
         let scope = database
             .scope(scope_name)
-            .map_err(|e| LabeledError::new("Failed to get scope")
-                .with_label(format!("Scope error: {e}"), span))?
-            .ok_or_else(|| LabeledError::new("Scope not found")
-                .with_label("Scope does not exist", span))?;
+            .map_err(|e| {
+                LabeledError::new("Failed to get scope")
+                    .with_label(format!("Scope error: {e}"), span)
+            })?
+            .ok_or_else(|| {
+                LabeledError::new("Scope not found").with_label("Scope does not exist", span)
+            })?;
 
         let collection = scope
             .collection(collection_name)
-            .map_err(|e| LabeledError::new("Failed to get collection")
-                .with_label(format!("Collection error: {e}"), span))?
-            .ok_or_else(|| LabeledError::new("Collection not found")
-                .with_label("Collection does not exist", span))?;
+            .map_err(|e| {
+                LabeledError::new("Failed to get collection")
+                    .with_label(format!("Collection error: {e}"), span)
+            })?
+            .ok_or_else(|| {
+                LabeledError::new("Collection not found")
+                    .with_label("Collection does not exist", span)
+            })?;
 
-        collection
-            .delete_index(&index_name)
-            .map_err(|e| LabeledError::new("Failed to delete vector index")
-                .with_label(format!("{e}"), span))?;
+        collection.delete_index(&index_name).map_err(|e| {
+            LabeledError::new("Failed to delete vector index").with_label(format!("{e}"), span)
+        })?;
 
-        Ok(SuccessFormatter::with_name("Vector index", &index_name, span))
+        Ok(SuccessFormatter::with_name(
+            "Vector index",
+            &index_name,
+            span,
+        ))
     }
 }
 
@@ -558,13 +608,24 @@ fn get_database_scope_collection_with_params(
     impl DatabaseConnection for V {}
 
     // Resolve database: explicit params → registered name lookup → active context.
-    let database = DatabaseConnection::open_database(&V, context, db_name.clone(), db_path, None, span)?;
+    let database =
+        DatabaseConnection::open_database(&V, context, db_name.clone(), db_path, None, span)?;
 
     // Resolve scope/collection: explicit flags → active context for the named db → "_default".
     let (ctx_scope, ctx_collection) = if let Some(ref name) = db_name {
         if let Some(db_info) = context.registered_databases.get(name) {
-            let s = db_info.active_scope.lock().unwrap().clone().unwrap_or_else(|| "_default".to_string());
-            let c = db_info.active_collection.lock().unwrap().clone().unwrap_or_else(|| "_default".to_string());
+            let s = db_info
+                .active_scope
+                .lock()
+                .unwrap()
+                .clone()
+                .unwrap_or_else(|| "_default".to_string());
+            let c = db_info
+                .active_collection
+                .lock()
+                .unwrap()
+                .clone()
+                .unwrap_or_else(|| "_default".to_string());
             (s, c)
         } else {
             ("_default".to_string(), "_default".to_string())
@@ -573,8 +634,18 @@ fn get_database_scope_collection_with_params(
         // Fall back to the active database's scope/collection.
         let (s, c) = if let Some(active_name) = context.get_active() {
             if let Some(db_info) = context.registered_databases.get(&active_name) {
-                let s = db_info.active_scope.lock().unwrap().clone().unwrap_or_else(|| "_default".to_string());
-                let c = db_info.active_collection.lock().unwrap().clone().unwrap_or_else(|| "_default".to_string());
+                let s = db_info
+                    .active_scope
+                    .lock()
+                    .unwrap()
+                    .clone()
+                    .unwrap_or_else(|| "_default".to_string());
+                let c = db_info
+                    .active_collection
+                    .lock()
+                    .unwrap()
+                    .clone()
+                    .unwrap_or_else(|| "_default".to_string());
                 (s, c)
             } else {
                 ("_default".to_string(), "_default".to_string())
@@ -595,10 +666,10 @@ fn get_database_scope_collection(
     context: &CblContext,
     span: Span,
 ) -> Result<(couchbase_lite::Database, String, String), LabeledError> {
-    let database = context
-        .get_active_database()
-        .ok_or_else(|| LabeledError::new("No active database")
-            .with_label("Use 'cbl-cbm use <name>' to select a database", span))?;
+    let database = context.get_active_database().ok_or_else(|| {
+        LabeledError::new("No active database")
+            .with_label("Use 'cbl-cbm use <name>' to select a database", span)
+    })?;
 
     let (scope_name, collection_name) = {
         if let Some(active_db_name) = &context.get_active() {
@@ -628,27 +699,33 @@ fn parse_metric(metric: Option<&str>, span: Span) -> Result<DistanceMetric, Labe
         "cosine" => Ok(DistanceMetric::Cosine),
         "dot" | "dot_product" => Ok(DistanceMetric::Dot),
         other => Err(
-            LabeledError::new(format!("Unknown distance metric: '{other}'"))
-                .with_label("Valid values: euclidean, euclidean_squared, cosine, dot", span),
+            LabeledError::new(format!("Unknown distance metric: '{other}'")).with_label(
+                "Valid values: euclidean, euclidean_squared, cosine, dot",
+                span,
+            ),
         ),
     }
 }
 
 fn extract_vector(record: &Value, index: usize, span: Span) -> Result<Vec<f64>, LabeledError> {
-    let rec = record
-        .as_record()
-        .map_err(|_| LabeledError::new(format!("Entry {index}: expected a record"))
-            .with_label("Each pipeline item must be a record with a 'vector' field", span))?;
+    let rec = record.as_record().map_err(|_| {
+        LabeledError::new(format!("Entry {index}: expected a record")).with_label(
+            "Each pipeline item must be a record with a 'vector' field",
+            span,
+        )
+    })?;
 
-    let vec_val = rec
-        .get("vector")
-        .ok_or_else(|| LabeledError::new(format!("Entry {index}: missing 'vector' field"))
-            .with_label("Record must have a 'vector' field containing a list of floats", span))?;
+    let vec_val = rec.get("vector").ok_or_else(|| {
+        LabeledError::new(format!("Entry {index}: missing 'vector' field")).with_label(
+            "Record must have a 'vector' field containing a list of floats",
+            span,
+        )
+    })?;
 
-    let list = vec_val
-        .as_list()
-        .map_err(|_| LabeledError::new(format!("Entry {index}: 'vector' must be a list"))
-            .with_label("Expected a list of floats", span))?;
+    let list = vec_val.as_list().map_err(|_| {
+        LabeledError::new(format!("Entry {index}: 'vector' must be a list"))
+            .with_label("Expected a list of floats", span)
+    })?;
 
     list.iter()
         .enumerate()
@@ -668,9 +745,14 @@ fn validate_index_name(name: &str) -> Result<(), LabeledError> {
         return Err(LabeledError::new("Vector index name cannot be empty"));
     }
     if name.len() > 255 {
-        return Err(LabeledError::new("Vector index name too long (max 255 characters)"));
+        return Err(LabeledError::new(
+            "Vector index name too long (max 255 characters)",
+        ));
     }
-    if !name.chars().all(|c| c.is_alphanumeric() || c == '_' || c == '-') {
+    if !name
+        .chars()
+        .all(|c| c.is_alphanumeric() || c == '_' || c == '-')
+    {
         return Err(LabeledError::new(
             "Vector index name may only contain alphanumeric characters, underscores, and hyphens",
         ));
@@ -703,36 +785,71 @@ mod tests {
     use super::*;
 
     #[test]
-    fn validate_index_name_empty() { assert!(validate_index_name("").is_err()); }
+    fn validate_index_name_empty() {
+        assert!(validate_index_name("").is_err());
+    }
     #[test]
-    fn validate_index_name_too_long() { assert!(validate_index_name(&"a".repeat(256)).is_err()); }
+    fn validate_index_name_too_long() {
+        assert!(validate_index_name(&"a".repeat(256)).is_err());
+    }
     #[test]
-    fn validate_index_name_invalid_chars() { assert!(validate_index_name("bad name").is_err()); }
+    fn validate_index_name_invalid_chars() {
+        assert!(validate_index_name("bad name").is_err());
+    }
     #[test]
-    fn validate_index_name_ok() { assert!(validate_index_name("valid_index-123").is_ok()); }
+    fn validate_index_name_ok() {
+        assert!(validate_index_name("valid_index-123").is_ok());
+    }
     #[test]
-    fn validate_dimensions_zero() { assert!(validate_dimensions(0).is_err()); }
+    fn validate_dimensions_zero() {
+        assert!(validate_dimensions(0).is_err());
+    }
     #[test]
-    fn validate_dimensions_too_large() { assert!(validate_dimensions(5000).is_err()); }
+    fn validate_dimensions_too_large() {
+        assert!(validate_dimensions(5000).is_err());
+    }
     #[test]
-    fn validate_dimensions_ok() { assert!(validate_dimensions(384).is_ok()); }
+    fn validate_dimensions_ok() {
+        assert!(validate_dimensions(384).is_ok());
+    }
     #[test]
-    fn validate_limit_zero() { assert!(validate_limit(0).is_err()); }
+    fn validate_limit_zero() {
+        assert!(validate_limit(0).is_err());
+    }
     #[test]
-    fn validate_limit_too_large() { assert!(validate_limit(20000).is_err()); }
+    fn validate_limit_too_large() {
+        assert!(validate_limit(20000).is_err());
+    }
     #[test]
-    fn validate_limit_ok() { assert!(validate_limit(100).is_ok()); }
+    fn validate_limit_ok() {
+        assert!(validate_limit(100).is_ok());
+    }
 
     #[test]
     fn encodings_are_parsed_case_insensitively() {
         use couchbase_lite::ScalarQuantizerType as Sq;
-        assert!(matches!(parse_encoding("none", 384), Ok(VectorEncoding::None)));
-        assert!(matches!(parse_encoding("SQ8", 384), Ok(VectorEncoding::ScalarQuantizer(Sq::SQ8))));
-        assert!(matches!(parse_encoding(" sq6 ", 384), Ok(VectorEncoding::ScalarQuantizer(Sq::SQ6))));
-        assert!(matches!(parse_encoding("sq4", 384), Ok(VectorEncoding::ScalarQuantizer(Sq::SQ4))));
+        assert!(matches!(
+            parse_encoding("none", 384),
+            Ok(VectorEncoding::None)
+        ));
+        assert!(matches!(
+            parse_encoding("SQ8", 384),
+            Ok(VectorEncoding::ScalarQuantizer(Sq::SQ8))
+        ));
+        assert!(matches!(
+            parse_encoding(" sq6 ", 384),
+            Ok(VectorEncoding::ScalarQuantizer(Sq::SQ6))
+        ));
+        assert!(matches!(
+            parse_encoding("sq4", 384),
+            Ok(VectorEncoding::ScalarQuantizer(Sq::SQ4))
+        ));
         assert!(matches!(
             parse_encoding("PQ:8x8", 384),
-            Ok(VectorEncoding::ProductQuantizer { subquantizers: 8, bits: 8 })
+            Ok(VectorEncoding::ProductQuantizer {
+                subquantizers: 8,
+                bits: 8
+            })
         ));
     }
 
@@ -768,5 +885,7 @@ mod tests {
         assert!(parse_metric(Some("euclidean_squared"), Span::unknown()).is_ok());
     }
     #[test]
-    fn parse_metric_unknown() { assert!(parse_metric(Some("manhattan"), Span::unknown()).is_err()); }
+    fn parse_metric_unknown() {
+        assert!(parse_metric(Some("manhattan"), Span::unknown()).is_err());
+    }
 }

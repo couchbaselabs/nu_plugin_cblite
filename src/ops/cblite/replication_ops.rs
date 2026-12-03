@@ -1,4 +1,3 @@
-
 //! Replication operations for CouchbaseLite plugin
 //!
 //! This module handles all replication-related operations including starting,
@@ -10,24 +9,31 @@ use crate::ops::operations::SuccessFormatter;
 use couchbase_lite::collection::CollectionChangeListener;
 #[cfg(feature = "enterprise")]
 use couchbase_lite::database::{EncryptionAlgorithm, EncryptionKey};
-use couchbase_lite::{Database, DatabaseConfiguration, Direction, ReplicatedDocumentListener, Replicator, ReplicatorActivityLevel, ReplicatorChangeListener, ReplicatorProgress, ReplicatorStatus};
+use couchbase_lite::{
+    Database, DatabaseConfiguration, Direction, ReplicatedDocumentListener, Replicator,
+    ReplicatorActivityLevel, ReplicatorChangeListener, ReplicatorProgress, ReplicatorStatus,
+};
 #[cfg(feature = "enterprise")]
 use couchbase_lite::{ListenerConfiguration, UrlEndpointListener};
 use nu_plugin::{EngineInterface, EvaluatedCall};
-use nu_protocol::{record, LabeledError, PipelineData, ShellError, SignalAction, Span, Value};
+use nu_protocol::{LabeledError, PipelineData, ShellError, SignalAction, Span, Value, record};
 use std::collections::HashMap;
 use std::fmt::format;
-use std::io::{stdin, stdout, Write};
+use std::io::{Write, stdin, stdout};
 use std::path::Path;
-use std::sync::{mpsc, Arc, Mutex};
+use std::sync::{Arc, Mutex, mpsc};
 use std::thread;
 use std::time::{Duration, SystemTime};
 
 use chrono::Utc;
-use crossterm::event::{poll, DisableBracketedPaste, DisableFocusChange, DisableMouseCapture, EnableBracketedPaste, EnableMouseCapture, Event, KeyCode, KeyEventKind, KeyModifiers, MouseEvent, MouseEventKind};
+use crossterm::event::{
+    DisableBracketedPaste, DisableFocusChange, DisableMouseCapture, EnableBracketedPaste,
+    EnableMouseCapture, Event, KeyCode, KeyEventKind, KeyModifiers, MouseEvent, MouseEventKind,
+    poll,
+};
+use log::info;
 use std::io::stderr;
 use std::thread::sleep;
-use log::info;
 
 /// Terminal management
 
@@ -150,10 +156,7 @@ impl DeferredConsoleRestore {
     }
 }
 
-fn get_event_type_filter(
-    head: Span,
-) -> Result<EventTypeFilter, ShellError> {
-
+fn get_event_type_filter(head: Span) -> Result<EventTypeFilter, ShellError> {
     let event_type_filter = Some(Value::list(vec![Value::string("key", head)], head))
         .map(|list| EventTypeFilter::from_value(list, head))
         .transpose()?
@@ -173,16 +176,25 @@ pub struct ClientCertFiles {
 impl ClientCertFiles {
     /// Reads `--client-cert`, `--client-key` and `--client-key-password`; they go together. The
     /// file paths are resolved against the user's current directory.
-    pub fn from_call(engine: &EngineInterface, call: &EvaluatedCall) -> Result<Option<Self>, LabeledError> {
+    pub fn from_call(
+        engine: &EngineInterface,
+        call: &EvaluatedCall,
+    ) -> Result<Option<Self>, LabeledError> {
         let resolve = |p: String| crate::paths::resolve_path(engine, &p);
         let cert = call.get_flag::<String>("client-cert")?.map(resolve);
         let key = call.get_flag::<String>("client-key")?.map(resolve);
         let key_password = call.get_flag::<String>("client-key-password")?;
         match (cert, key) {
             (None, None) if key_password.is_none() => Ok(None),
-            (Some(cert), Some(key)) => Ok(Some(Self { cert, key, key_password })),
-            _ => Err(LabeledError::new("--client-cert and --client-key go together")
-                .with_label("give the client certificate and its private key", call.head)),
+            (Some(cert), Some(key)) => Ok(Some(Self {
+                cert,
+                key,
+                key_password,
+            })),
+            _ => Err(
+                LabeledError::new("--client-cert and --client-key go together")
+                    .with_label("give the client certificate and its private key", call.head),
+            ),
         }
     }
 
@@ -200,8 +212,10 @@ impl ClientCertFiles {
 
     #[cfg(not(feature = "enterprise"))]
     fn authenticator(&self, span: Span) -> Result<couchbase_lite::Authenticator, LabeledError> {
-        Err(LabeledError::new("Client certificates need the enterprise edition")
-            .with_label("this build is the community edition", span))
+        Err(
+            LabeledError::new("Client certificates need the enterprise edition")
+                .with_label("this build is the community edition", span),
+        )
     }
 }
 
@@ -209,7 +223,6 @@ impl ClientCertFiles {
 pub struct ReplicationOperations;
 
 impl ReplicationOperations {
-
     /// Start replication with optional database parameters that take precedence over context
     pub fn start_replication_with_params(
         engine: &EngineInterface,
@@ -245,23 +258,25 @@ impl ReplicationOperations {
         // Determine which database to use
         let database = if let (Some(name), Some(path)) = (db_name, db_path) {
             // Create new database connection with provided parameters
-            use std::path::Path;
             use couchbase_lite::{Database, DatabaseConfiguration};
+            use std::path::Path;
 
             #[cfg(feature = "enterprise")]
             let encryption_key = if let (Some(key)) = (_encryption_key.clone()) {
                 EncryptionKey::new_from_password(EncryptionAlgorithm::AES256, key.as_str())
-            } else {None};
-
+            } else {
+                None
+            };
 
             let db_path_obj = Path::new(&path);
             let config = DatabaseConfiguration {
                 directory: db_path_obj,
                 encryption_key: Default::default(),
             };
-            Database::open(name.as_str(), Some(config))
-                .map_err(|e| LabeledError::new("Failed to open specified database")
-                    .with_label(format!("Database error: {}", e), span))?
+            Database::open(name.as_str(), Some(config)).map_err(|e| {
+                LabeledError::new("Failed to open specified database")
+                    .with_label(format!("Database error: {}", e), span)
+            })?
         } else {
             // Use context database
             context.get_active_database()
@@ -270,32 +285,45 @@ impl ReplicationOperations {
         };
 
         // Parse collections and create replication collections
-        let mut replication_collections = Self::parse_collections_with_params(&database, &collections_str)?;
+        let mut replication_collections =
+            Self::parse_collections_with_params(&database, &collections_str)?;
         let no_report: crate::conflict::ErrorSink = Arc::new(|_| {});
-        crate::conflict::apply(&mut replication_collections, conflict.as_ref(), engine, &no_report);
+        crate::conflict::apply(
+            &mut replication_collections,
+            conflict.as_ref(),
+            engine,
+            &no_report,
+        );
 
         if replication_collections.is_empty() {
-            return Err(LabeledError::new("At least one collection must be specified"));
+            return Err(LabeledError::new(
+                "At least one collection must be specified",
+            ));
         }
 
         // Create endpoint and authenticator based on provided parameters
         if let Some(url) = target_url {
             // Use provided target_url for endpoint
-            let endpoint = Self::create_endpoint(&url, sync_database)
-                .map_err(|e| LabeledError::new("Failed to create endpoint")
-                    .with_label(format!("Endpoint error: {}", e), span))?;
+            let endpoint = Self::create_endpoint(&url, sync_database).map_err(|e| {
+                LabeledError::new("Failed to create endpoint")
+                    .with_label(format!("Endpoint error: {}", e), span)
+            })?;
             // Capture the full URL (with database path appended) before endpoint is moved.
             let full_url = endpoint.url.clone().unwrap_or_else(|| url.clone());
 
             // Create authenticator from provided credentials or use anonymous
             let auth = if let Some(files) = &client_cert {
                 if target_username.is_some() || target_password.is_some() {
-                    return Err(LabeledError::new("A client certificate and a password can't be combined")
-                        .with_label("authenticate with one or the other", span));
+                    return Err(LabeledError::new(
+                        "A client certificate and a password can't be combined",
+                    )
+                    .with_label("authenticate with one or the other", span));
                 }
                 Some(files.authenticator(span)?)
             } else if let (Some(username), Some(password)) = (target_username, target_password) {
-                Some(couchbase_lite::Authenticator::create_password(&username, &password))
+                Some(couchbase_lite::Authenticator::create_password(
+                    &username, &password,
+                ))
             } else {
                 None // Anonymous authentication
             };
@@ -303,7 +331,9 @@ impl ReplicationOperations {
             // Load SSL certificates from parameters for URL-based replication
             // (relative paths are relative to the directory the user is in)
             let pinned_cert_data = if let Some(cert_path) = pinned_cert {
-                Some(Self::load_certificate(&crate::paths::resolve_path(engine, &cert_path))?)
+                Some(Self::load_certificate(&crate::paths::resolve_path(
+                    engine, &cert_path,
+                ))?)
             } else {
                 None
             };
@@ -339,12 +369,14 @@ impl ReplicationOperations {
             )?;
 
             // Create and start replicator
-            let mut replicator = couchbase_lite::Replicator::new(config, Self::create_replication_context())
-                .map_err(|e| LabeledError::new(format!("Failed to create replicator: {}", e)))?;
+            let mut replicator =
+                couchbase_lite::Replicator::new(config, Self::create_replication_context())
+                    .map_err(|e| {
+                        LabeledError::new(format!("Failed to create replicator: {}", e))
+                    })?;
 
-
-            let callback: ReplicatorChangeListener = Box::new(move |status| {
-                match status.activity {
+            let callback: ReplicatorChangeListener =
+                Box::new(move |status| match status.activity {
                     ReplicatorActivityLevel::Stopped => {
                         eprintln!("Status changed to Stopped");
                         stderr().flush().unwrap();
@@ -353,22 +385,24 @@ impl ReplicationOperations {
                     ReplicatorActivityLevel::Offline => {
                         eprintln!("Status changed to Offline");
                         stderr().flush().unwrap();
-                        info!("status changed to Offline")}
+                        info!("status changed to Offline")
+                    }
                     ReplicatorActivityLevel::Connecting => {
                         eprintln!("Status changed to Connecting");
                         stderr().flush().unwrap();
-                        info!("status changed to Connecting")}
+                        info!("status changed to Connecting")
+                    }
                     ReplicatorActivityLevel::Idle => {
                         eprintln!("Status changed to Idle");
                         stderr().flush().unwrap();
-                        info!("status changed to Idle")}
+                        info!("status changed to Idle")
+                    }
                     ReplicatorActivityLevel::Busy => {
                         eprintln!("Status changed to Busy");
                         stderr().flush().unwrap();
-                        info!("status changed to Busy")}
-                }
-            });
-
+                        info!("status changed to Busy")
+                    }
+                });
 
             let doc_callback: ReplicatedDocumentListener = Box::new(move |direction, docs| {
                 match direction {
@@ -379,10 +413,7 @@ impl ReplicationOperations {
                         eprintln!("Syncing to target");
                     }
                 }
-                docs.iter().for_each(|doc| {
-                    eprintln!("Syncing {}", doc.id)
-                })
-
+                docs.iter().for_each(|doc| eprintln!("Syncing {}", doc.id))
             });
             let mut replicator = replicator.add_change_listener(callback);
             let mut replicator = replicator.add_document_listener(doc_callback);
@@ -407,13 +438,16 @@ impl ReplicationOperations {
         } else if let Some(t) = admin_target_name {
             Self::get_admin_sync_info(context, t.as_str())?
         } else {
-           return Err(LabeledError::new("Failed to find Sync Info")
-                .with_label("Try using a registered sync or endpoint/username/password triplet" , span))
+            return Err(LabeledError::new("Failed to find Sync Info").with_label(
+                "Try using a registered sync or endpoint/username/password triplet",
+                span,
+            ));
         };
 
-        let endpoint = Self::create_endpoint(&sync_info.endpoint, sync_database)
-            .map_err(|e| LabeledError::new("Failed to create endpoint")
-                .with_label(format!("Endpoint error: {}", e), span))?;
+        let endpoint = Self::create_endpoint(&sync_info.endpoint, sync_database).map_err(|e| {
+            LabeledError::new("Failed to create endpoint")
+                .with_label(format!("Endpoint error: {}", e), span)
+        })?;
 
         let auth = Self::create_authenticator(&sync_info);
 
@@ -421,36 +455,39 @@ impl ReplicationOperations {
         let endpoint_url = endpoint.url.as_ref().map(|u| u.clone()).unwrap_or_default();
 
         // Load SSL certificates from parameters or config
-        let (pinned_cert_data, trusted_certs_data, accept_self_signed_certs) = if pinned_cert.is_some() || trusted_certs.is_some() || accept_self_signed {
-            // Use provided SSL parameters
-            // (relative paths are relative to the directory the user is in)
-            let pinned_cert_data = if let Some(cert_path) = pinned_cert {
-                Some(Self::load_certificate(&crate::paths::resolve_path(engine, &cert_path))?)
-            } else {
-                None
-            };
+        let (pinned_cert_data, trusted_certs_data, accept_self_signed_certs) =
+            if pinned_cert.is_some() || trusted_certs.is_some() || accept_self_signed {
+                // Use provided SSL parameters
+                // (relative paths are relative to the directory the user is in)
+                let pinned_cert_data = if let Some(cert_path) = pinned_cert {
+                    Some(Self::load_certificate(&crate::paths::resolve_path(
+                        engine, &cert_path,
+                    ))?)
+                } else {
+                    None
+                };
 
-            let trusted_certs_data = if let Some(cert_paths) = trusted_certs {
-                let cert_paths: Vec<String> = cert_paths
-                    .iter()
-                    .map(|p| crate::paths::resolve_path(engine, p))
-                    .collect();
-                let cert_data_list = Self::load_trusted_certificates(&cert_paths)?;
-                let total_size: usize = cert_data_list.iter().map(|cert| cert.len()).sum();
-                let mut combined_certs = Vec::with_capacity(total_size);
-                for cert_data in cert_data_list {
-                    combined_certs.extend(cert_data);
-                }
-                Some(combined_certs)
-            } else {
-                None
-            };
+                let trusted_certs_data = if let Some(cert_paths) = trusted_certs {
+                    let cert_paths: Vec<String> = cert_paths
+                        .iter()
+                        .map(|p| crate::paths::resolve_path(engine, p))
+                        .collect();
+                    let cert_data_list = Self::load_trusted_certificates(&cert_paths)?;
+                    let total_size: usize = cert_data_list.iter().map(|cert| cert.len()).sum();
+                    let mut combined_certs = Vec::with_capacity(total_size);
+                    for cert_data in cert_data_list {
+                        combined_certs.extend(cert_data);
+                    }
+                    Some(combined_certs)
+                } else {
+                    None
+                };
 
-            (pinned_cert_data, trusted_certs_data, accept_self_signed)
-        } else {
-            // Fall back to config-based SSL certificates
-            Self::load_ssl_certificates(&sync_info)?
-        };
+                (pinned_cert_data, trusted_certs_data, accept_self_signed)
+            } else {
+                // Fall back to config-based SSL certificates
+                Self::load_ssl_certificates(&sync_info)?
+            };
 
         // Create replicator configuration
         let config = Self::create_replication_config(
@@ -467,8 +504,9 @@ impl ReplicationOperations {
         )?;
 
         // Create and start replicator
-        let mut replicator = couchbase_lite::Replicator::new(config, Self::create_replication_context())
-            .map_err(|e| LabeledError::new(format!("Failed to create replicator: {}", e)))?;
+        let mut replicator =
+            couchbase_lite::Replicator::new(config, Self::create_replication_context())
+                .map_err(|e| LabeledError::new(format!("Failed to create replicator: {}", e)))?;
 
         replicator.start(false);
 
@@ -538,9 +576,9 @@ impl ReplicationOperations {
             use couchbase_lite::{Database, DatabaseConfiguration};
             let db_path_obj = std::path::Path::new(&path);
             #[cfg(feature = "enterprise")]
-            let encryption_key = _encryption_key.as_deref().and_then(|k|
-                EncryptionKey::new_from_password(EncryptionAlgorithm::AES256, k)
-            );
+            let encryption_key = _encryption_key
+                .as_deref()
+                .and_then(|k| EncryptionKey::new_from_password(EncryptionAlgorithm::AES256, k));
             #[cfg(not(feature = "enterprise"))]
             let encryption_key: Option<couchbase_lite::EncryptionKey> = None;
             let config = DatabaseConfiguration {
@@ -550,47 +588,64 @@ impl ReplicationOperations {
             Database::open(name.as_str(), Some(config))
                 .map_err(|e| LabeledError::new(format!("Failed to open database: {}", e)))?
         } else {
-            context.get_active_database()
+            context
+                .get_active_database()
                 .ok_or_else(|| LabeledError::new("No active database"))?
         };
 
-        let mut replication_collections = Self::parse_collections_with_params(
-            &database, &collections_str,
-        )?;
-        crate::conflict::apply(&mut replication_collections, conflict.as_ref(), engine, &conflict_report);
+        let mut replication_collections =
+            Self::parse_collections_with_params(&database, &collections_str)?;
+        crate::conflict::apply(
+            &mut replication_collections,
+            conflict.as_ref(),
+            engine,
+            &conflict_report,
+        );
 
         // Resolve endpoint
-        let (endpoint, endpoint_url, auth, pinned_cert_data, trusted_certs_data, accept_self_signed_certs) =
-            if let Some(url) = target_url {
-                let endpoint = Self::create_endpoint(&url, sync_database.clone())
-                    .map_err(|e| LabeledError::new(format!("Failed to create endpoint: {}", e)))?;
-                let url_str = endpoint.url.clone().unwrap_or_default();
-                let auth = if let Some(files) = &client_cert {
-                    if target_username.is_some() || target_password.is_some() {
-                        return Err(LabeledError::new("A client certificate and a password can't be combined")
-                            .with_label("authenticate with one or the other", span));
-                    }
-                    Some(files.authenticator(span)?)
-                } else if let (Some(u), Some(p)) = (target_username, target_password) {
-                    Some(couchbase_lite::Authenticator::create_password(&u, &p))
-                } else { None };
-                (endpoint, url_str, auth, None, None, accept_self_signed)
+        let (
+            endpoint,
+            endpoint_url,
+            auth,
+            pinned_cert_data,
+            trusted_certs_data,
+            accept_self_signed_certs,
+        ) = if let Some(url) = target_url {
+            let endpoint = Self::create_endpoint(&url, sync_database.clone())
+                .map_err(|e| LabeledError::new(format!("Failed to create endpoint: {}", e)))?;
+            let url_str = endpoint.url.clone().unwrap_or_default();
+            let auth = if let Some(files) = &client_cert {
+                if target_username.is_some() || target_password.is_some() {
+                    return Err(LabeledError::new(
+                        "A client certificate and a password can't be combined",
+                    )
+                    .with_label("authenticate with one or the other", span));
+                }
+                Some(files.authenticator(span)?)
+            } else if let (Some(u), Some(p)) = (target_username, target_password) {
+                Some(couchbase_lite::Authenticator::create_password(&u, &p))
             } else {
-                let sync_info = if let Some(t) = target_name {
-                    Self::get_sync_info(context, t.as_str())?
-                } else if let Some(t) = admin_target_name {
-                    Self::get_admin_sync_info(context, t.as_str())?
-                } else {
-                    return Err(LabeledError::new("Failed to find Sync Info")
-                        .with_label("Try using a registered sync or endpoint/username/password triplet", span));
-                };
-                let endpoint = Self::create_endpoint(&sync_info.endpoint, sync_database)
-                    .map_err(|e| LabeledError::new(format!("Failed to create endpoint: {}", e)))?;
-                let url_str = endpoint.url.clone().unwrap_or_default();
-                let auth = Self::create_authenticator(&sync_info);
-                let (pc, tc, asc) = Self::load_ssl_certificates(&sync_info)?;
-                (endpoint, url_str, auth, pc, tc, asc)
+                None
             };
+            (endpoint, url_str, auth, None, None, accept_self_signed)
+        } else {
+            let sync_info = if let Some(t) = target_name {
+                Self::get_sync_info(context, t.as_str())?
+            } else if let Some(t) = admin_target_name {
+                Self::get_admin_sync_info(context, t.as_str())?
+            } else {
+                return Err(LabeledError::new("Failed to find Sync Info").with_label(
+                    "Try using a registered sync or endpoint/username/password triplet",
+                    span,
+                ));
+            };
+            let endpoint = Self::create_endpoint(&sync_info.endpoint, sync_database)
+                .map_err(|e| LabeledError::new(format!("Failed to create endpoint: {}", e)))?;
+            let url_str = endpoint.url.clone().unwrap_or_default();
+            let auth = Self::create_authenticator(&sync_info);
+            let (pc, tc, asc) = Self::load_ssl_certificates(&sync_info)?;
+            (endpoint, url_str, auth, pc, tc, asc)
+        };
 
         let config = Self::create_replication_config(
             endpoint,
@@ -606,26 +661,29 @@ impl ReplicationOperations {
         )?;
 
         let event_tx_status = event_tx.clone();
-        let event_tx_doc    = event_tx.clone();
+        let event_tx_doc = event_tx.clone();
         let span_s = span;
 
         let status_cb: ReplicatorChangeListener = Box::new(move |status| {
             let activity = match status.activity {
-                ReplicatorActivityLevel::Stopped    => "stopped",
-                ReplicatorActivityLevel::Offline    => "offline",
+                ReplicatorActivityLevel::Stopped => "stopped",
+                ReplicatorActivityLevel::Offline => "offline",
                 ReplicatorActivityLevel::Connecting => "connecting",
-                ReplicatorActivityLevel::Idle       => "idle",
-                ReplicatorActivityLevel::Busy       => "busy",
+                ReplicatorActivityLevel::Idle => "idle",
+                ReplicatorActivityLevel::Busy => "busy",
             };
-            let record = Value::record(nu_protocol::record! {
-                "type"              => Value::string("status", span_s),
-                "activity"          => Value::string(activity, span_s),
-                "progress_fraction" => Value::float(status.progress.fraction_complete as f64, span_s),
-                "doc_count"         => Value::int(status.progress.document_count as i64, span_s),
-                "timestamp"         => Value::string(
-                    chrono::Utc::now().to_rfc3339(), span_s
-                ),
-            }, span_s);
+            let record = Value::record(
+                nu_protocol::record! {
+                    "type"              => Value::string("status", span_s),
+                    "activity"          => Value::string(activity, span_s),
+                    "progress_fraction" => Value::float(status.progress.fraction_complete as f64, span_s),
+                    "doc_count"         => Value::int(status.progress.document_count as i64, span_s),
+                    "timestamp"         => Value::string(
+                        chrono::Utc::now().to_rfc3339(), span_s
+                    ),
+                },
+                span_s,
+            );
             let _ = event_tx_status.send(record);
         });
 
@@ -635,23 +693,30 @@ impl ReplicationOperations {
                 Direction::Pulled => "pulled",
             };
             for doc in docs {
-                let error_str = doc.error.as_ref().err()
+                let error_str = doc
+                    .error
+                    .as_ref()
+                    .err()
                     .map(|e| e.to_string())
                     .unwrap_or_default();
-                let record = Value::record(nu_protocol::record! {
-                    "type"      => Value::string("document", span_s),
-                    "doc_id"    => Value::string(doc.id.clone(), span_s),
-                    "direction" => Value::string(dir_str, span_s),
-                    "flags"     => Value::string(format!("{:?}", doc.flags), span_s),
-                    "error"     => Value::string(error_str, span_s),
-                    "timestamp" => Value::string(chrono::Utc::now().to_rfc3339(), span_s),
-                }, span_s);
+                let record = Value::record(
+                    nu_protocol::record! {
+                        "type"      => Value::string("document", span_s),
+                        "doc_id"    => Value::string(doc.id.clone(), span_s),
+                        "direction" => Value::string(dir_str, span_s),
+                        "flags"     => Value::string(format!("{:?}", doc.flags), span_s),
+                        "error"     => Value::string(error_str, span_s),
+                        "timestamp" => Value::string(chrono::Utc::now().to_rfc3339(), span_s),
+                    },
+                    span_s,
+                );
                 let _ = event_tx_doc.send(record);
             }
         });
 
-        let mut replicator = couchbase_lite::Replicator::new(config, Self::create_replication_context())
-            .map_err(|e| LabeledError::new(format!("Failed to create replicator: {}", e)))?;
+        let mut replicator =
+            couchbase_lite::Replicator::new(config, Self::create_replication_context())
+                .map_err(|e| LabeledError::new(format!("Failed to create replicator: {}", e)))?;
         let mut replicator = replicator.add_change_listener(status_cb);
         let mut replicator = replicator.add_document_listener(doc_cb);
         replicator.start(false);
@@ -679,7 +744,11 @@ impl ReplicationOperations {
             _source_db: None,
             _target_db: None,
         };
-        context.active_replicators.lock().unwrap().insert(id.clone(), entry);
+        context
+            .active_replicators
+            .lock()
+            .unwrap()
+            .insert(id.clone(), entry);
 
         // Background thread: watches for cancellation and cleans up when done.
         let registry = Arc::clone(&context.active_replicators);
@@ -693,10 +762,12 @@ impl ReplicationOperations {
                     break;
                 }
                 let activity = replicator_bg.lock().unwrap().status().activity;
-                if !continuous && matches!(
-                    activity,
-                    ReplicatorActivityLevel::Stopped | ReplicatorActivityLevel::Offline
-                ) {
+                if !continuous
+                    && matches!(
+                        activity,
+                        ReplicatorActivityLevel::Stopped | ReplicatorActivityLevel::Offline
+                    )
+                {
                     break;
                 }
                 thread::sleep(Duration::from_millis(200));
@@ -718,7 +789,9 @@ impl ReplicationOperations {
                     Ok(val) => return Some(val),
                     Err(mpsc::RecvTimeoutError::Timeout) => {
                         // Check for interrupt between polls.
-                        if signals.interrupted() { return None; }
+                        if signals.interrupted() {
+                            return None;
+                        }
                         continue;
                     }
                     Err(mpsc::RecvTimeoutError::Disconnected) => return None,
@@ -761,7 +834,10 @@ impl ReplicationOperations {
                     .with_label("a continuous replication never ends, so this command could not wait for it; use a strategy name instead", span));
             }
             if !wait {
-                choice.require_waiting("Add --wait to keep the command running until the replication ends", span)?;
+                choice.require_waiting(
+                    "Add --wait to keep the command running until the replication ends",
+                    span,
+                )?;
             }
         }
         if wait && continuous {
@@ -788,13 +864,15 @@ impl ReplicationOperations {
         // Determine which source database to use
         let source_database = if let (Some(name), Some(path)) = (db_name, db_path) {
             // Create new database connection with provided parameters
-            use std::path::Path;
             use couchbase_lite::{Database, DatabaseConfiguration};
+            use std::path::Path;
 
             #[cfg(feature = "enterprise")]
             let encryption_key = if let (Some(key)) = (_encryption_key.clone()) {
                 EncryptionKey::new_from_password(EncryptionAlgorithm::AES256, key.as_str())
-            } else {None};
+            } else {
+                None
+            };
 
             let db_path_obj = Path::new(&path);
             let config = DatabaseConfiguration {
@@ -802,9 +880,10 @@ impl ReplicationOperations {
                 encryption_key: Default::default(),
             };
 
-            Database::open(name.as_str(), Some(config))
-                .map_err(|e| LabeledError::new("Failed to open source database")
-                    .with_label(format!("Database error: {}", e), span))?
+            Database::open(name.as_str(), Some(config)).map_err(|e| {
+                LabeledError::new("Failed to open source database")
+                    .with_label(format!("Database error: {}", e), span)
+            })?
         } else {
             // Use context database
             context.get_active_database()
@@ -815,22 +894,25 @@ impl ReplicationOperations {
         // Determine which target database to use
         let target_database = if let (Some(name), Some(path)) = (target_db_name, target_db_path) {
             // Create new database connection with provided parameters
-            use std::path::Path;
             use couchbase_lite::{Database, DatabaseConfiguration};
+            use std::path::Path;
 
             #[cfg(feature = "enterprise")]
             let encryption_key = if let (Some(key)) = (_target_encryption_key.clone()) {
                 EncryptionKey::new_from_password(EncryptionAlgorithm::AES256, key.as_str())
-            } else {None};
+            } else {
+                None
+            };
 
             let db_path_obj = Path::new(&path);
             let config = DatabaseConfiguration {
                 directory: db_path_obj,
                 encryption_key: Default::default(),
             };
-            Some(Database::open(name.as_str(), Some(config))
-                .map_err(|e| LabeledError::new("Failed to open target database")
-                    .with_label(format!("Database error: {}", e), span))?)
+            Some(Database::open(name.as_str(), Some(config)).map_err(|e| {
+                LabeledError::new("Failed to open target database")
+                    .with_label(format!("Database error: {}", e), span)
+            })?)
         } else {
             // Use registered target database
 
@@ -841,24 +923,37 @@ impl ReplicationOperations {
             #[cfg(feature = "enterprise")]
             let encryption_key = if let (Some(key)) = (target_db_info.encryption_key.clone()) {
                 EncryptionKey::new_from_password(EncryptionAlgorithm::AES256, key.as_str())
-            } else {None};
+            } else {
+                None
+            };
 
             let db_path_obj = Path::new(&target_db_info.path);
             let config = DatabaseConfiguration {
                 directory: db_path_obj,
                 encryption_key: Default::default(),
             };
-            Some(Database::open(target_db_info.name.as_str(), Some(config))
-                .map_err(|e| LabeledError::new("Failed to open target database")
-                    .with_label(format!("Database error: {}", e), span))?)
+            Some(
+                Database::open(target_db_info.name.as_str(), Some(config)).map_err(|e| {
+                    LabeledError::new("Failed to open target database")
+                        .with_label(format!("Database error: {}", e), span)
+                })?,
+            )
         };
 
         // Parse collections and create replication collections
-        let mut replication_collections = Self::parse_collections_with_params(&source_database, &collections_str)?;
-        crate::conflict::apply(&mut replication_collections, conflict.as_ref(), engine, &conflict_report);
+        let mut replication_collections =
+            Self::parse_collections_with_params(&source_database, &collections_str)?;
+        crate::conflict::apply(
+            &mut replication_collections,
+            conflict.as_ref(),
+            engine,
+            &conflict_report,
+        );
 
         if replication_collections.is_empty() {
-            return Err(LabeledError::new("At least one collection must be specified"));
+            return Err(LabeledError::new(
+                "At least one collection must be specified",
+            ));
         }
 
         // Create target database endpoint for database-to-database replication
@@ -883,8 +978,11 @@ impl ReplicationOperations {
         )?;
 
         // Create and start replicator
-        let mut replicator = couchbase_lite::Replicator::new(config, Self::create_replication_context_with_key(field_encryption_key, span)?)
-            .map_err(|e| LabeledError::new(format!("Failed to create replicator: {}", e)))?;
+        let mut replicator = couchbase_lite::Replicator::new(
+            config,
+            Self::create_replication_context_with_key(field_encryption_key, span)?,
+        )
+        .map_err(|e| LabeledError::new(format!("Failed to create replicator: {}", e)))?;
 
         replicator.start(false);
 
@@ -925,15 +1023,21 @@ impl ReplicationOperations {
             // Split by dot to get scope and collection
             let parts: Vec<&str> = trimmed.split('.').collect();
             if parts.len() != 2 {
-                return Err(LabeledError::new(format!("Invalid collection format: '{}'. Expected 'scope.collection'", trimmed)));
+                return Err(LabeledError::new(format!(
+                    "Invalid collection format: '{}'. Expected 'scope.collection'",
+                    trimmed
+                )));
             }
 
             let scope = parts[0].trim().to_string();
             let collection = parts[1].trim().to_string();
 
             // Create collection reference
-            let collection_ref = database.collection(collection.clone(), scope.clone())
-                .map_err(|e| LabeledError::new(format!("Failed to get collection {}: {}", collection, e)))?
+            let collection_ref = database
+                .collection(collection.clone(), scope.clone())
+                .map_err(|e| {
+                    LabeledError::new(format!("Failed to get collection {}: {}", collection, e))
+                })?
                 .unwrap();
 
             // Create ReplicationCollection
@@ -1021,37 +1125,63 @@ impl ReplicationOperations {
     fn validate_direction(direction: &str) -> Result<String, LabeledError> {
         match direction.to_lowercase().as_str() {
             "push" | "pull" | "both" => Ok(direction.to_lowercase()),
-            _ => Err(LabeledError::new("Invalid direction. Must be 'push', 'pull', or 'both'")),
+            _ => Err(LabeledError::new(
+                "Invalid direction. Must be 'push', 'pull', or 'both'",
+            )),
         }
     }
 
     /// Get sync information from context
-    fn get_sync_info(context: &CblContext, target_name: &str) -> Result<crate::sync_info::SyncInfo, LabeledError> {
-        let sync_info = context.get_registered_public_syncs().get(target_name).cloned();
+    fn get_sync_info(
+        context: &CblContext,
+        target_name: &str,
+    ) -> Result<crate::sync_info::SyncInfo, LabeledError> {
+        let sync_info = context
+            .get_registered_public_syncs()
+            .get(target_name)
+            .cloned();
 
         match sync_info {
             Some(info) => Ok(info),
-            None => Err(LabeledError::new(format!("Sync target '{}' not found in context", target_name))),
+            None => Err(LabeledError::new(format!(
+                "Sync target '{}' not found in context",
+                target_name
+            ))),
         }
     }
 
     /// Get admin sync information from context
-    fn get_admin_sync_info(context: &CblContext, target_name: &str) -> Result<crate::sync_info::SyncInfo, LabeledError> {
-        let sync_info = context.get_registered_admin_syncs().get(target_name).cloned();
+    fn get_admin_sync_info(
+        context: &CblContext,
+        target_name: &str,
+    ) -> Result<crate::sync_info::SyncInfo, LabeledError> {
+        let sync_info = context
+            .get_registered_admin_syncs()
+            .get(target_name)
+            .cloned();
 
         match sync_info {
             Some(info) => Ok(info),
-            None => Err(LabeledError::new(format!("Sync target '{}' not found in context", target_name))),
+            None => Err(LabeledError::new(format!(
+                "Sync target '{}' not found in context",
+                target_name
+            ))),
         }
     }
 
     /// Get database information from context
-    fn get_database_info(context: &CblContext, target_name: &str) -> Result<crate::database_info::DatabaseInfo, LabeledError> {
+    fn get_database_info(
+        context: &CblContext,
+        target_name: &str,
+    ) -> Result<crate::database_info::DatabaseInfo, LabeledError> {
         let db_info = context.registered_databases.get(target_name).cloned();
 
         match db_info {
             Some(info) => Ok(info),
-            None => Err(LabeledError::new(format!("Database target '{}' not found in context", target_name))),
+            None => Err(LabeledError::new(format!(
+                "Database target '{}' not found in context",
+                target_name
+            ))),
         }
     }
 
@@ -1077,15 +1207,21 @@ impl ReplicationOperations {
             // Split by dot to get scope and collection
             let parts: Vec<&str> = trimmed.split('.').collect();
             if parts.len() != 2 {
-                return Err(LabeledError::new(format!("Invalid collection format: '{}'. Expected 'scope.collection'", trimmed)));
+                return Err(LabeledError::new(format!(
+                    "Invalid collection format: '{}'. Expected 'scope.collection'",
+                    trimmed
+                )));
             }
 
             let scope = parts[0].trim().to_string();
             let collection = parts[1].trim().to_string();
 
             // Create collection reference
-            let collection_ref = database.collection(collection.clone(), scope.clone())
-                .map_err(|e| LabeledError::new(format!("Failed to get collection {}: {}", collection, e)))?
+            let collection_ref = database
+                .collection(collection.clone(), scope.clone())
+                .map_err(|e| {
+                    LabeledError::new(format!("Failed to get collection {}: {}", collection, e))
+                })?
                 .unwrap();
 
             // Create ReplicationCollection
@@ -1105,10 +1241,16 @@ impl ReplicationOperations {
     }
 
     /// Create endpoint from URL
-    fn create_endpoint(url: &str, sync_database: String) -> Result<couchbase_lite::Endpoint, LabeledError> {
+    fn create_endpoint(
+        url: &str,
+        sync_database: String,
+    ) -> Result<couchbase_lite::Endpoint, LabeledError> {
         // Validate that this is not a file:// URL which should use database endpoint instead
         if url.starts_with("file://") {
-            return Err(LabeledError::new(format!("Invalid URLEndpoint url '{}'. File URLs should use database-to-database replication", url)));
+            return Err(LabeledError::new(format!(
+                "Invalid URLEndpoint url '{}'. File URLs should use database-to-database replication",
+                url
+            )));
         }
         let modified_url = if url.starts_with("https://") {
             url.replacen("https://", "wss://", 1)
@@ -1140,9 +1282,13 @@ impl ReplicationOperations {
     }
 
     /// Create authenticator if credentials are available
-    fn create_authenticator(sync_info: &crate::sync_info::SyncInfo) -> Option<couchbase_lite::Authenticator> {
+    fn create_authenticator(
+        sync_info: &crate::sync_info::SyncInfo,
+    ) -> Option<couchbase_lite::Authenticator> {
         if let (Some(username), Some(password)) = (&sync_info.username, &sync_info.password) {
-            Some(couchbase_lite::Authenticator::create_password(username, password))
+            Some(couchbase_lite::Authenticator::create_password(
+                username, password,
+            ))
         } else {
             None
         }
@@ -1155,19 +1301,31 @@ impl ReplicationOperations {
 
         let path = Path::new(cert_path);
         if !path.exists() {
-            return Err(LabeledError::new(format!("Certificate file not found: {}", cert_path)));
+            return Err(LabeledError::new(format!(
+                "Certificate file not found: {}",
+                cert_path
+            )));
         }
 
         if !path.is_file() {
-            return Err(LabeledError::new(format!("Certificate path is not a file: {}", cert_path)));
+            return Err(LabeledError::new(format!(
+                "Certificate path is not a file: {}",
+                cert_path
+            )));
         }
 
-        fs::read(path)
-            .map_err(|e| LabeledError::new(format!("Failed to read certificate file '{}': {}", cert_path, e)))
+        fs::read(path).map_err(|e| {
+            LabeledError::new(format!(
+                "Failed to read certificate file '{}': {}",
+                cert_path, e
+            ))
+        })
     }
 
     /// Load SSL certificates from sync info
-    fn load_ssl_certificates(sync_info: &crate::sync_info::SyncInfo) -> Result<(Option<Vec<u8>>, Option<Vec<u8>>, bool), LabeledError> {
+    fn load_ssl_certificates(
+        sync_info: &crate::sync_info::SyncInfo,
+    ) -> Result<(Option<Vec<u8>>, Option<Vec<u8>>, bool), LabeledError> {
         // Load pinned certificate if configured
         let pinned_cert = if let Some(cert_path) = &sync_info.pinned_server_certificate {
             Some(Self::load_certificate(cert_path)?)
@@ -1233,7 +1391,7 @@ impl ReplicationOperations {
             replicator_type: repl_type,
             continuous,
             disable_auto_purge,
-            max_attempts: 10, // Default value
+            max_attempts: 10,           // Default value
             max_attempt_wait_time: 300, // Default value
             heartbeat,
             authenticator: auth,
@@ -1272,7 +1430,7 @@ impl ReplicationOperations {
             replicator_type: repl_type,
             continuous,
             disable_auto_purge,
-            max_attempts: 10, // Default value
+            max_attempts: 10,           // Default value
             max_attempt_wait_time: 300, // Default value
             heartbeat,
             authenticator: None, // No authentication for database-to-database replication
@@ -1332,8 +1490,10 @@ impl ReplicationOperations {
             let bytes = (0..32)
                 .map(|i| u8::from_str_radix(&hex[i * 2..i * 2 + 2], 16))
                 .collect::<Result<Vec<u8>, _>>()
-                .map_err(|_| LabeledError::new("Invalid --field-encryption-key")
-                    .with_label("Contains non-hex characters", span))?;
+                .map_err(|_| {
+                    LabeledError::new("Invalid --field-encryption-key")
+                        .with_label("Contains non-hex characters", span)
+                })?;
             let mut arr = [0u8; 32];
             arr.copy_from_slice(&bytes);
             Some(arr)
@@ -1369,7 +1529,6 @@ impl ReplicationOperations {
             #[cfg(not(feature = "enterprise"))]
             field_encryption_key: None,
         }))
-
     }
 
     /// Start a replicator on a background thread, register it in the registry, and return its ID.
@@ -1385,8 +1544,17 @@ impl ReplicationOperations {
         span: Span,
     ) -> Result<PipelineData, LabeledError> {
         Self::register_and_spawn_with_dbs(
-            target_name, direction, replicator, collections_str, continuous,
-            registry, span, None, None, false, None,
+            target_name,
+            direction,
+            replicator,
+            collections_str,
+            continuous,
+            registry,
+            span,
+            None,
+            None,
+            false,
+            None,
         )
     }
 
@@ -1478,7 +1646,10 @@ impl ReplicationOperations {
         });
 
         let mut logs = vec![
-            nu_protocol::Value::string(format!("Replication started for target: {}", target_name), span),
+            nu_protocol::Value::string(
+                format!("Replication started for target: {}", target_name),
+                span,
+            ),
             nu_protocol::Value::string(format!("Direction: {}", direction), span),
             nu_protocol::Value::string(format!("Collections: {}", collections_str), span),
             nu_protocol::Value::string(format!("Replication ID: {}", id), span),
@@ -1497,7 +1668,10 @@ impl ReplicationOperations {
             }));
         }
 
-        Ok(PipelineData::Value(nu_protocol::Value::list(logs, span), None))
+        Ok(PipelineData::Value(
+            nu_protocol::Value::list(logs, span),
+            None,
+        ))
     }
 
     /// Start a `UrlEndpointListener` and stream connection events as a `ListStream`.
@@ -1524,9 +1698,9 @@ impl ReplicationOperations {
     ) -> Result<PipelineData, LabeledError> {
         let database = if let (Some(name), Some(path)) = (db_name, db_path) {
             #[cfg(feature = "enterprise")]
-            let encryption_key = _encryption_key.as_deref().and_then(|k| {
-                EncryptionKey::new_from_password(EncryptionAlgorithm::AES256, k)
-            });
+            let encryption_key = _encryption_key
+                .as_deref()
+                .and_then(|k| EncryptionKey::new_from_password(EncryptionAlgorithm::AES256, k));
             #[cfg(not(feature = "enterprise"))]
             let encryption_key: Option<couchbase_lite::EncryptionKey> = None;
             let config = DatabaseConfiguration {
@@ -1544,13 +1718,13 @@ impl ReplicationOperations {
         // Resolve collections from the database.
         let collections = Self::parse_collections_with_params(&database, &collections_str)?;
         if collections.is_empty() {
-            return Err(LabeledError::new("At least one collection must be specified"));
+            return Err(LabeledError::new(
+                "At least one collection must be specified",
+            ));
         }
         // Extract the raw Collection objects (not ReplicationCollection).
-        let raw_collections: Vec<couchbase_lite::collection::Collection> = collections
-            .into_iter()
-            .map(|rc| rc.collection)
-            .collect();
+        let raw_collections: Vec<couchbase_lite::collection::Collection> =
+            collections.into_iter().map(|rc| rc.collection).collect();
 
         let (tls, authentication, warnings) =
             (security.tls, security.authentication, security.warnings());
@@ -1628,15 +1802,17 @@ impl ReplicationOperations {
         });
 
         let signals = engine.signals().clone();
-        let stream_iter = std::iter::from_fn(move || loop {
-            match event_rx.recv_timeout(Duration::from_millis(100)) {
-                Ok(val) => return Some(val),
-                Err(mpsc::RecvTimeoutError::Timeout) => {
-                    if signals.interrupted() {
-                        return None;
+        let stream_iter = std::iter::from_fn(move || {
+            loop {
+                match event_rx.recv_timeout(Duration::from_millis(100)) {
+                    Ok(val) => return Some(val),
+                    Err(mpsc::RecvTimeoutError::Timeout) => {
+                        if signals.interrupted() {
+                            return None;
+                        }
                     }
+                    Err(mpsc::RecvTimeoutError::Disconnected) => return None,
                 }
-                Err(mpsc::RecvTimeoutError::Disconnected) => return None,
             }
         });
 
@@ -1665,9 +1841,9 @@ impl ReplicationOperations {
         span: Span,
     ) -> Result<PipelineData, LabeledError> {
         let database = if let (Some(name), Some(path)) = (db_name, db_path) {
-            let encryption_key = _encryption_key.as_deref().and_then(|k| {
-                EncryptionKey::new_from_password(EncryptionAlgorithm::AES256, k)
-            });
+            let encryption_key = _encryption_key
+                .as_deref()
+                .and_then(|k| EncryptionKey::new_from_password(EncryptionAlgorithm::AES256, k));
             let config = DatabaseConfiguration {
                 directory: std::path::Path::new(&path),
                 encryption_key,
@@ -1682,7 +1858,9 @@ impl ReplicationOperations {
 
         let collections = Self::parse_collections_with_params(&database, &collections_str)?;
         if collections.is_empty() {
-            return Err(LabeledError::new("At least one collection must be specified"));
+            return Err(LabeledError::new(
+                "At least one collection must be specified",
+            ));
         }
         let raw_collections: Vec<couchbase_lite::collection::Collection> =
             collections.into_iter().map(|rc| rc.collection).collect();
@@ -1726,7 +1904,11 @@ impl ReplicationOperations {
             cancel_tx,
             listener: Arc::clone(&listener),
         };
-        context.active_listeners.lock().unwrap().insert(id.clone(), entry);
+        context
+            .active_listeners
+            .lock()
+            .unwrap()
+            .insert(id.clone(), entry);
 
         let registry = Arc::clone(&context.active_listeners);
         let id_clone = id.clone();
@@ -1778,10 +1960,7 @@ impl ReplicationOperations {
 
     /// List all P2P listeners currently running on background threads.
     #[cfg(feature = "enterprise")]
-    pub fn list_listeners(
-        context: &CblContext,
-        span: Span,
-    ) -> Result<PipelineData, LabeledError> {
+    pub fn list_listeners(context: &CblContext, span: Span) -> Result<PipelineData, LabeledError> {
         let registry = context.active_listeners.lock().unwrap();
 
         if registry.is_empty() {
@@ -1815,9 +1994,18 @@ impl ReplicationOperations {
     }
 
     /// Validate replication target exists
-    pub fn validate_replication_target(context: &CblContext, target_name: &str) -> Result<(), LabeledError> {
-        if !context.get_registered_public_syncs().contains_key(target_name) {
-            return Err(LabeledError::new(format!("Replication target '{}' not found", target_name)));
+    pub fn validate_replication_target(
+        context: &CblContext,
+        target_name: &str,
+    ) -> Result<(), LabeledError> {
+        if !context
+            .get_registered_public_syncs()
+            .contains_key(target_name)
+        {
+            return Err(LabeledError::new(format!(
+                "Replication target '{}' not found",
+                target_name
+            )));
         }
         Ok(())
     }
@@ -1836,14 +2024,20 @@ impl ReplicationOperations {
 
             let parts: Vec<&str> = trimmed.split('.').collect();
             if parts.len() != 2 {
-                return Err(LabeledError::new(format!("Invalid collection format: '{}'. Expected 'scope.collection'", trimmed)));
+                return Err(LabeledError::new(format!(
+                    "Invalid collection format: '{}'. Expected 'scope.collection'",
+                    trimmed
+                )));
             }
 
             let scope = parts[0].trim();
             let collection = parts[1].trim();
 
             if scope.is_empty() || collection.is_empty() {
-                return Err(LabeledError::new(format!("Scope and collection names cannot be empty in '{}'", trimmed)));
+                return Err(LabeledError::new(format!(
+                    "Scope and collection names cannot be empty in '{}'",
+                    trimmed
+                )));
             }
         }
 
@@ -1853,15 +2047,24 @@ impl ReplicationOperations {
 
 #[cfg(test)]
 mod tests {
-    use std::io;
-    use crossterm::event::read;
     use super::*;
+    use crossterm::event::read;
+    use std::io;
 
     #[test]
     fn test_validate_direction() {
-        assert_eq!(ReplicationOperations::validate_direction("push").unwrap(), "push");
-        assert_eq!(ReplicationOperations::validate_direction("PULL").unwrap(), "pull");
-        assert_eq!(ReplicationOperations::validate_direction("Both").unwrap(), "both");
+        assert_eq!(
+            ReplicationOperations::validate_direction("push").unwrap(),
+            "push"
+        );
+        assert_eq!(
+            ReplicationOperations::validate_direction("PULL").unwrap(),
+            "pull"
+        );
+        assert_eq!(
+            ReplicationOperations::validate_direction("Both").unwrap(),
+            "both"
+        );
         assert!(ReplicationOperations::validate_direction("invalid").is_err());
     }
 
@@ -1869,9 +2072,13 @@ mod tests {
     fn test_validate_collection_format() {
         assert!(ReplicationOperations::validate_collection_format("").is_ok());
         assert!(ReplicationOperations::validate_collection_format("scope.collection").is_ok());
-        assert!(ReplicationOperations::validate_collection_format("scope1.collection1,scope2.collection2").is_ok());
+        assert!(
+            ReplicationOperations::validate_collection_format(
+                "scope1.collection1,scope2.collection2"
+            )
+            .is_ok()
+        );
         assert!(ReplicationOperations::validate_collection_format("invalid_format").is_err());
         assert!(ReplicationOperations::validate_collection_format("scope.").is_err());
     }
-
 }

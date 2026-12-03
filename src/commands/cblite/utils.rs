@@ -1,6 +1,6 @@
-use std::path::Path;
 use crate::context::CblContext;
 use nu_protocol::{LabeledError, ShellError, Span};
+use std::path::Path;
 
 pub fn substitute_context_placeholders(query: &str, context: &CblContext) -> String {
     let mut result = query.to_string();
@@ -22,7 +22,6 @@ pub fn substitute_context_placeholders(query: &str, context: &CblContext) -> Str
 
     // Replace common placeholders with current context
     if let (Some(scope), Some(collection)) = (current_scope, current_collection) {
-
         let full_path = format!("{}.{}", scope, collection);
 
         // Replace common patterns
@@ -45,7 +44,7 @@ pub fn parse_vector_string(vector_str: &str) -> Result<Vec<f64>, ShellError> {
 
     // Remove brackets if present
     let cleaned = if trimmed.starts_with('[') && trimmed.ends_with(']') {
-        trimmed[1..trimmed.len()-1].trim()
+        trimmed[1..trimmed.len() - 1].trim()
     } else {
         trimmed
     };

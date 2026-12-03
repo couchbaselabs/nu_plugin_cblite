@@ -3,12 +3,12 @@
 //! This module handles all database-related operations including registration,
 //! unregistration, listing, and switching between databases.
 
+use crate::context::CblContext;
+use crate::ops::operations::SuccessFormatter;
 use nu_protocol::{LabeledError, PipelineData, Span};
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
-use crate::context::CblContext;
-use crate::ops::operations::SuccessFormatter;
 
 /// Database management operations
 pub struct DatabaseOperations;
@@ -37,16 +37,12 @@ impl DatabaseOperations {
         if context.unregister_database(&name) {
             Ok(SuccessFormatter::with_name("Database", &name, span))
         } else {
-            Err(LabeledError::new("Database not found")
-                .with_label("Database not registered", span))
+            Err(LabeledError::new("Database not found").with_label("Database not registered", span))
         }
     }
 
     /// List all registered databases
-    pub fn list_databases(
-        context: &CblContext,
-        span: Span,
-    ) -> Result<PipelineData, LabeledError> {
+    pub fn list_databases(context: &CblContext, span: Span) -> Result<PipelineData, LabeledError> {
         if context.get_registered_databases().is_empty() {
             return Ok(SuccessFormatter::simple("No databases registered", span));
         }
@@ -54,31 +50,67 @@ impl DatabaseOperations {
         let mut records = Vec::new();
         for (name, db_info) in context.get_registered_databases() {
             let record: Vec<(String, nu_protocol::Value)> = vec![
-                ("type".to_string(), nu_protocol::Value::string("Database", span)),
-                ("name".to_string(), nu_protocol::Value::string(name.clone(), span)),
-                ("endpoint".to_string(), nu_protocol::Value::string(db_info.path.clone(), span)),
-                ("active".to_string(), nu_protocol::Value::bool(context.get_active().as_ref() == Some(name), span)),
-                ("encrypted".to_string(), nu_protocol::Value::bool(db_info.encryption_key.is_some(), span)),
+                (
+                    "type".to_string(),
+                    nu_protocol::Value::string("Database", span),
+                ),
+                (
+                    "name".to_string(),
+                    nu_protocol::Value::string(name.clone(), span),
+                ),
+                (
+                    "endpoint".to_string(),
+                    nu_protocol::Value::string(db_info.path.clone(), span),
+                ),
+                (
+                    "active".to_string(),
+                    nu_protocol::Value::bool(context.get_active().as_ref() == Some(name), span),
+                ),
+                (
+                    "encrypted".to_string(),
+                    nu_protocol::Value::bool(db_info.encryption_key.is_some(), span),
+                ),
             ];
-            records.push(nu_protocol::Value::record(nu_protocol::Record::from_iter(record), span));
+            records.push(nu_protocol::Value::record(
+                nu_protocol::Record::from_iter(record),
+                span,
+            ));
         }
         for (name, sync_info) in context.get_registered_public_syncs() {
             let record: Vec<(String, nu_protocol::Value)> = vec![
                 ("type".to_string(), nu_protocol::Value::string("Sync", span)),
                 ("public".to_string(), nu_protocol::Value::bool(true, span)),
-                ("name".to_string(), nu_protocol::Value::string(name.clone(), span)),
-                ("endpoint".to_string(), nu_protocol::Value::string(sync_info.endpoint.clone(), span)),
+                (
+                    "name".to_string(),
+                    nu_protocol::Value::string(name.clone(), span),
+                ),
+                (
+                    "endpoint".to_string(),
+                    nu_protocol::Value::string(sync_info.endpoint.clone(), span),
+                ),
             ];
-            records.push(nu_protocol::Value::record(nu_protocol::Record::from_iter(record), span));
+            records.push(nu_protocol::Value::record(
+                nu_protocol::Record::from_iter(record),
+                span,
+            ));
         }
         for (name, sync_info) in context.get_registered_admin_syncs() {
             let record: Vec<(String, nu_protocol::Value)> = vec![
                 ("type".to_string(), nu_protocol::Value::string("Sync", span)),
                 ("public".to_string(), nu_protocol::Value::bool(false, span)),
-                ("name".to_string(), nu_protocol::Value::string(name.clone(), span)),
-                ("endpoint".to_string(), nu_protocol::Value::string(sync_info.endpoint.clone(), span)),
+                (
+                    "name".to_string(),
+                    nu_protocol::Value::string(name.clone(), span),
+                ),
+                (
+                    "endpoint".to_string(),
+                    nu_protocol::Value::string(sync_info.endpoint.clone(), span),
+                ),
             ];
-            records.push(nu_protocol::Value::record(nu_protocol::Record::from_iter(record), span));
+            records.push(nu_protocol::Value::record(
+                nu_protocol::Record::from_iter(record),
+                span,
+            ));
         }
         Ok(nu_protocol::PipelineData::Value(
             nu_protocol::Value::list(records, span),
@@ -128,8 +160,10 @@ impl DatabaseOperations {
             .arg(from_db_path)
             .arg(to_db_path)
             .output()
-            .map_err(|e| LabeledError::new("Failed to copy database")
-                .with_label(format!("Copy error: {}", e), span))?;
+            .map_err(|e| {
+                LabeledError::new("Failed to copy database")
+                    .with_label(format!("Copy error: {}", e), span)
+            })?;
 
         if output.status.success() {
             Ok(nu_protocol::PipelineData::Value(
@@ -167,7 +201,6 @@ impl DatabaseOperations {
             )),
         }
     }
-
 }
 
 #[cfg(test)]
@@ -188,7 +221,7 @@ mod tests {
             Arc::new(Mutex::new(None)),
             Arc::new(Mutex::new(false)),
             None,
-            None
+            None,
         );
 
         let result = DatabaseOperations::register_database(

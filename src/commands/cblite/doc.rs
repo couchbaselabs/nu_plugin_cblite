@@ -1,6 +1,5 @@
-
-use crate::ops::document_ops;
 use crate::CouchbaseLitePlugin;
+use crate::ops::document_ops;
 use nu_plugin::{EvaluatedCall, PluginCommand};
 use nu_protocol::{Category, Example, LabeledError, PipelineData, Signature, SyntaxShape, Value};
 
@@ -16,12 +15,42 @@ impl PluginCommand for CblDocGet {
     fn signature(&self) -> Signature {
         Signature::build(self.name())
             .required("id", SyntaxShape::String, "Document ID")
-            .named("database", SyntaxShape::String, "Database name (uses context if not provided)", Some('d'))
-            .named("path", SyntaxShape::String, "Database path (uses context if not provided)", Some('p'))
-            .named("encryption-key", SyntaxShape::String, "Database encryption key (uses context if not provided)", Some('k'))
-            .named("scope", SyntaxShape::String, "Scope name (uses context if not provided)", Some('s'))
-            .named("collection", SyntaxShape::String, "Collection name (uses context if not provided)", Some('c'))
-            .named("decrypt-fields", SyntaxShape::List(Box::new(SyntaxShape::String)), "List of field names to decrypt", Some('f'))
+            .named(
+                "database",
+                SyntaxShape::String,
+                "Database name (uses context if not provided)",
+                Some('d'),
+            )
+            .named(
+                "path",
+                SyntaxShape::String,
+                "Database path (uses context if not provided)",
+                Some('p'),
+            )
+            .named(
+                "encryption-key",
+                SyntaxShape::String,
+                "Database encryption key (uses context if not provided)",
+                Some('k'),
+            )
+            .named(
+                "scope",
+                SyntaxShape::String,
+                "Scope name (uses context if not provided)",
+                Some('s'),
+            )
+            .named(
+                "collection",
+                SyntaxShape::String,
+                "Collection name (uses context if not provided)",
+                Some('c'),
+            )
+            .named(
+                "decrypt-fields",
+                SyntaxShape::List(Box::new(SyntaxShape::String)),
+                "List of field names to decrypt",
+                Some('f'),
+            )
             .category(Category::Database)
     }
 
@@ -52,17 +81,24 @@ impl PluginCommand for CblDocGet {
         let encryption_key = call.get_flag::<String>("encryption-key")?;
         let scope = call.get_flag::<String>("scope")?;
         let collection = call.get_flag::<String>("collection")?;
-        let decrypt_fields = if let Some(Value::List { vals: fields, .. }) =
-            call.get_flag("decrypt-fields")?
-        {
-            convert_fields(fields.as_slice())?
-        } else {
-            vec![]
-        };
+        let decrypt_fields =
+            if let Some(Value::List { vals: fields, .. }) = call.get_flag("decrypt-fields")? {
+                convert_fields(fields.as_slice())?
+            } else {
+                vec![]
+            };
 
         let context = plugin.get_context();
         document_ops::DocumentOperations::get_document_with_params(
-            &context, doc_id, db_name, db_path, encryption_key, scope, collection, decrypt_fields, call.head
+            &context,
+            doc_id,
+            db_name,
+            db_path,
+            encryption_key,
+            scope,
+            collection,
+            decrypt_fields,
+            call.head,
         )
     }
 }
@@ -79,13 +115,47 @@ impl PluginCommand for CblDocUpsert {
     fn signature(&self) -> Signature {
         Signature::build(self.name())
             .required("id", SyntaxShape::String, "Document ID")
-            .required("data", SyntaxShape::Any, "Document data (record or JSON string)")
-            .named("database", SyntaxShape::String, "Database name (uses context if not provided)", Some('d'))
-            .named("path", SyntaxShape::String, "Database path (uses context if not provided)", Some('p'))
-            .named("encryption-key", SyntaxShape::String, "Database encryption key (uses context if not provided)", Some('k'))
-            .named("scope", SyntaxShape::String, "Scope name (uses context if not provided)", Some('s'))
-            .named("collection", SyntaxShape::String, "Collection name (uses context if not provided)", Some('c'))
-            .named("encrypt-fields", SyntaxShape::List(Box::new(SyntaxShape::String)), "List of field names to encrypt", Some('e'))
+            .required(
+                "data",
+                SyntaxShape::Any,
+                "Document data (record or JSON string)",
+            )
+            .named(
+                "database",
+                SyntaxShape::String,
+                "Database name (uses context if not provided)",
+                Some('d'),
+            )
+            .named(
+                "path",
+                SyntaxShape::String,
+                "Database path (uses context if not provided)",
+                Some('p'),
+            )
+            .named(
+                "encryption-key",
+                SyntaxShape::String,
+                "Database encryption key (uses context if not provided)",
+                Some('k'),
+            )
+            .named(
+                "scope",
+                SyntaxShape::String,
+                "Scope name (uses context if not provided)",
+                Some('s'),
+            )
+            .named(
+                "collection",
+                SyntaxShape::String,
+                "Collection name (uses context if not provided)",
+                Some('c'),
+            )
+            .named(
+                "encrypt-fields",
+                SyntaxShape::List(Box::new(SyntaxShape::String)),
+                "List of field names to encrypt",
+                Some('e'),
+            )
             .category(Category::Database)
     }
 
@@ -129,28 +199,37 @@ impl PluginCommand for CblDocUpsert {
         let encryption_key = call.get_flag::<String>("encryption-key")?;
         let scope = call.get_flag::<String>("scope")?;
         let collection = call.get_flag::<String>("collection")?;
-        let encrypt_fields = if let Some(Value::List { vals: fields, .. }) =
-            call.get_flag("encrypt-fields")?
-        {
-            convert_fields(fields.as_slice())?
-        } else {
-            vec![]
-        };
+        let encrypt_fields =
+            if let Some(Value::List { vals: fields, .. }) = call.get_flag("encrypt-fields")? {
+                convert_fields(fields.as_slice())?
+            } else {
+                vec![]
+            };
 
         let context = plugin.get_context();
         let doc_ops = document_ops::DocumentOperations;
         doc_ops.upsert_document_with_params(
-            &context, engine, doc_id, data, db_name, db_path, encryption_key, scope, collection, encrypt_fields, call.head
+            &context,
+            engine,
+            doc_id,
+            data,
+            db_name,
+            db_path,
+            encryption_key,
+            scope,
+            collection,
+            encrypt_fields,
+            call.head,
         )
     }
-
 }
 fn convert_fields(columns: &[Value]) -> Result<Vec<String>, LabeledError> {
     let res = columns
         .iter()
         .map(|value| match &value {
             Value::String { val: s, .. } => Ok(s.clone()),
-            _ => Err(LabeledError::new("Error while getting Encryption Fields").with_label("Value must be a string", value.span())),
+            _ => Err(LabeledError::new("Error while getting Encryption Fields")
+                .with_label("Value must be a string", value.span())),
         })
         .collect::<Result<Vec<String>, _>>()?;
     Ok(res)
@@ -167,11 +246,36 @@ impl PluginCommand for CblDocRemove {
     fn signature(&self) -> Signature {
         Signature::build(self.name())
             .required("id", SyntaxShape::String, "Document ID")
-            .named("database", SyntaxShape::String, "Database name (uses context if not provided)", Some('d'))
-            .named("path", SyntaxShape::String, "Database path (uses context if not provided)", Some('p'))
-            .named("encryption-key", SyntaxShape::String, "Database encryption key (uses context if not provided)", Some('k'))
-            .named("scope", SyntaxShape::String, "Scope name (uses context if not provided)", Some('s'))
-            .named("collection", SyntaxShape::String, "Collection name (uses context if not provided)", Some('c'))
+            .named(
+                "database",
+                SyntaxShape::String,
+                "Database name (uses context if not provided)",
+                Some('d'),
+            )
+            .named(
+                "path",
+                SyntaxShape::String,
+                "Database path (uses context if not provided)",
+                Some('p'),
+            )
+            .named(
+                "encryption-key",
+                SyntaxShape::String,
+                "Database encryption key (uses context if not provided)",
+                Some('k'),
+            )
+            .named(
+                "scope",
+                SyntaxShape::String,
+                "Scope name (uses context if not provided)",
+                Some('s'),
+            )
+            .named(
+                "collection",
+                SyntaxShape::String,
+                "Collection name (uses context if not provided)",
+                Some('c'),
+            )
             .category(Category::Database)
     }
 
@@ -206,7 +310,14 @@ impl PluginCommand for CblDocRemove {
         let context = plugin.get_context();
         let doc_ops = document_ops::DocumentOperations;
         doc_ops.remove_document_with_params(
-            &context, doc_id, db_name, db_path, encryption_key, scope, collection, call.head
+            &context,
+            doc_id,
+            db_name,
+            db_path,
+            encryption_key,
+            scope,
+            collection,
+            call.head,
         )
     }
 }
@@ -222,13 +333,48 @@ impl PluginCommand for CblDocs {
 
     fn signature(&self) -> Signature {
         Signature::build(self.name())
-            .named("database", SyntaxShape::String, "Database name (uses context if not provided)", Some('d'))
-            .named("path", SyntaxShape::String, "Database path (uses context if not provided)", Some('p'))
-            .named("encryption-key", SyntaxShape::String, "Database encryption key (uses context if not provided)", Some('k'))
-            .named("scope", SyntaxShape::String, "Scope name (uses context if not provided)", Some('s'))
-            .named("collection", SyntaxShape::String, "Collection name (uses context if not provided)", Some('c'))
-            .named("limit", SyntaxShape::Int, "Limit number of documents returned", Some('l'))
-            .named("offset", SyntaxShape::Int, "Offset for pagination", Some('o'))
+            .named(
+                "database",
+                SyntaxShape::String,
+                "Database name (uses context if not provided)",
+                Some('d'),
+            )
+            .named(
+                "path",
+                SyntaxShape::String,
+                "Database path (uses context if not provided)",
+                Some('p'),
+            )
+            .named(
+                "encryption-key",
+                SyntaxShape::String,
+                "Database encryption key (uses context if not provided)",
+                Some('k'),
+            )
+            .named(
+                "scope",
+                SyntaxShape::String,
+                "Scope name (uses context if not provided)",
+                Some('s'),
+            )
+            .named(
+                "collection",
+                SyntaxShape::String,
+                "Collection name (uses context if not provided)",
+                Some('c'),
+            )
+            .named(
+                "limit",
+                SyntaxShape::Int,
+                "Limit number of documents returned",
+                Some('l'),
+            )
+            .named(
+                "offset",
+                SyntaxShape::Int,
+                "Offset for pagination",
+                Some('o'),
+            )
             .category(Category::Database)
     }
 
@@ -271,7 +417,15 @@ impl PluginCommand for CblDocs {
         let context = plugin.get_context();
         let doc_ops = document_ops::DocumentOperations;
         doc_ops.list_documents_with_params(
-            &context, db_name, db_path, encryption_key, scope, collection, limit, offset, call.head
+            &context,
+            db_name,
+            db_path,
+            encryption_key,
+            scope,
+            collection,
+            limit,
+            offset,
+            call.head,
         )
     }
 }
@@ -288,11 +442,36 @@ impl PluginCommand for CblDocExist {
     fn signature(&self) -> Signature {
         Signature::build(self.name())
             .required("id", SyntaxShape::String, "Document ID")
-            .named("database", SyntaxShape::String, "Database name (uses context if not provided)", Some('d'))
-            .named("path", SyntaxShape::String, "Database path (uses context if not provided)", Some('p'))
-            .named("encryption-key", SyntaxShape::String, "Database encryption key (uses context if not provided)", Some('k'))
-            .named("scope", SyntaxShape::String, "Scope name (uses context if not provided)", Some('s'))
-            .named("collection", SyntaxShape::String, "Collection name (uses context if not provided)", Some('c'))
+            .named(
+                "database",
+                SyntaxShape::String,
+                "Database name (uses context if not provided)",
+                Some('d'),
+            )
+            .named(
+                "path",
+                SyntaxShape::String,
+                "Database path (uses context if not provided)",
+                Some('p'),
+            )
+            .named(
+                "encryption-key",
+                SyntaxShape::String,
+                "Database encryption key (uses context if not provided)",
+                Some('k'),
+            )
+            .named(
+                "scope",
+                SyntaxShape::String,
+                "Scope name (uses context if not provided)",
+                Some('s'),
+            )
+            .named(
+                "collection",
+                SyntaxShape::String,
+                "Collection name (uses context if not provided)",
+                Some('c'),
+            )
             .category(Category::Database)
     }
 
@@ -333,7 +512,14 @@ impl PluginCommand for CblDocExist {
 
         let context = plugin.get_context();
         document_ops::DocumentOperations::document_exists_with_params(
-            &context, doc_id, db_name, db_path, encryption_key, scope, collection, call.head
+            &context,
+            doc_id,
+            db_name,
+            db_path,
+            encryption_key,
+            scope,
+            collection,
+            call.head,
         )
     }
 }
@@ -350,13 +536,47 @@ impl PluginCommand for CblDocInsert {
     fn signature(&self) -> Signature {
         Signature::build(self.name())
             .required("id", SyntaxShape::String, "Document ID")
-            .required("data", SyntaxShape::Any, "Document data (record or JSON string)")
-            .named("database", SyntaxShape::String, "Database name (uses context if not provided)", Some('d'))
-            .named("path", SyntaxShape::String, "Database path (uses context if not provided)", Some('p'))
-            .named("encryption-key", SyntaxShape::String, "Database encryption key (uses context if not provided)", Some('k'))
-            .named("scope", SyntaxShape::String, "Scope name (uses context if not provided)", Some('s'))
-            .named("collection", SyntaxShape::String, "Collection name (uses context if not provided)", Some('c'))
-            .named("encrypt-fields", SyntaxShape::List(Box::new(SyntaxShape::String)), "List of field names to encrypt", Some('e'))
+            .required(
+                "data",
+                SyntaxShape::Any,
+                "Document data (record or JSON string)",
+            )
+            .named(
+                "database",
+                SyntaxShape::String,
+                "Database name (uses context if not provided)",
+                Some('d'),
+            )
+            .named(
+                "path",
+                SyntaxShape::String,
+                "Database path (uses context if not provided)",
+                Some('p'),
+            )
+            .named(
+                "encryption-key",
+                SyntaxShape::String,
+                "Database encryption key (uses context if not provided)",
+                Some('k'),
+            )
+            .named(
+                "scope",
+                SyntaxShape::String,
+                "Scope name (uses context if not provided)",
+                Some('s'),
+            )
+            .named(
+                "collection",
+                SyntaxShape::String,
+                "Collection name (uses context if not provided)",
+                Some('c'),
+            )
+            .named(
+                "encrypt-fields",
+                SyntaxShape::List(Box::new(SyntaxShape::String)),
+                "List of field names to encrypt",
+                Some('e'),
+            )
             .category(Category::Database)
     }
 
@@ -400,18 +620,27 @@ impl PluginCommand for CblDocInsert {
         let encryption_key = call.get_flag::<String>("encryption-key")?;
         let scope = call.get_flag::<String>("scope")?;
         let collection = call.get_flag::<String>("collection")?;
-        let encrypt_fields = if let Some(Value::List { vals: fields, .. }) =
-            call.get_flag("encrypt-fields")?
-        {
-            convert_fields(fields.as_slice())?
-        } else {
-            vec![]
-        };
+        let encrypt_fields =
+            if let Some(Value::List { vals: fields, .. }) = call.get_flag("encrypt-fields")? {
+                convert_fields(fields.as_slice())?
+            } else {
+                vec![]
+            };
 
         let context = plugin.get_context();
         let doc_ops = document_ops::DocumentOperations;
         doc_ops.insert_document_with_params(
-            &context, engine, doc_id, data, db_name, db_path, encryption_key, scope, collection, encrypt_fields, call.head
+            &context,
+            engine,
+            doc_id,
+            data,
+            db_name,
+            db_path,
+            encryption_key,
+            scope,
+            collection,
+            encrypt_fields,
+            call.head,
         )
     }
 }
@@ -427,12 +656,42 @@ impl PluginCommand for CblDocImport {
 
     fn signature(&self) -> Signature {
         Signature::build(self.name())
-            .named("id-column", SyntaxShape::String, "The name of the id column (defaults to 'id')", Some('i'))
-            .named("database", SyntaxShape::String, "Database name (uses context if not provided)", Some('d'))
-            .named("path", SyntaxShape::String, "Database path (uses context if not provided)", Some('p'))
-            .named("encryption-key", SyntaxShape::String, "Database encryption key (uses context if not provided)", Some('k'))
-            .named("scope", SyntaxShape::String, "Scope name (uses context if not provided)", Some('s'))
-            .named("collection", SyntaxShape::String, "Collection name (uses context if not provided)", Some('c'))
+            .named(
+                "id-column",
+                SyntaxShape::String,
+                "The name of the id column (defaults to 'id')",
+                Some('i'),
+            )
+            .named(
+                "database",
+                SyntaxShape::String,
+                "Database name (uses context if not provided)",
+                Some('d'),
+            )
+            .named(
+                "path",
+                SyntaxShape::String,
+                "Database path (uses context if not provided)",
+                Some('p'),
+            )
+            .named(
+                "encryption-key",
+                SyntaxShape::String,
+                "Database encryption key (uses context if not provided)",
+                Some('k'),
+            )
+            .named(
+                "scope",
+                SyntaxShape::String,
+                "Scope name (uses context if not provided)",
+                Some('s'),
+            )
+            .named(
+                "collection",
+                SyntaxShape::String,
+                "Collection name (uses context if not provided)",
+                Some('c'),
+            )
             .category(Category::Database)
     }
 
@@ -475,7 +734,16 @@ impl PluginCommand for CblDocImport {
         let context = plugin.get_context();
         let doc_ops = document_ops::DocumentOperations;
         doc_ops.import_documents(
-            &context, engine, input, id_column, db_name, db_path, encryption_key, scope, collection, call.head
+            &context,
+            engine,
+            input,
+            id_column,
+            db_name,
+            db_path,
+            encryption_key,
+            scope,
+            collection,
+            call.head,
         )
     }
 }

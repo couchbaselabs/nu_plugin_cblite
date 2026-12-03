@@ -5,7 +5,6 @@ use crate::ops::operations::{DatabaseConnection, SuccessFormatter};
 use couchbase_lite::index::FullTextIndexConfiguration;
 use nu_protocol::{LabeledError, PipelineData, Span, Value};
 
-
 pub struct FtsIndexOperation;
 
 impl DatabaseConnection for FtsIndexOperation {}
@@ -29,12 +28,10 @@ impl FtsIndexOperation {
         ignore_accents: bool,
         span: Span,
     ) -> Result<String, LabeledError> {
-        let database = context
-            .get_active_database()
-            .ok_or_else(|| {
-                LabeledError::new("No active database")
-                    .with_label("Use 'cbl use <database>' to select a database", span)
-            })?;
+        let database = context.get_active_database().ok_or_else(|| {
+            LabeledError::new("No active database")
+                .with_label("Use 'cbl use <database>' to select a database", span)
+        })?;
 
         let scope_name = scope.unwrap_or("_default");
         let collection_name = collection.unwrap_or("_default");
@@ -97,12 +94,10 @@ impl FtsIndexOperation {
         collection: Option<&str>,
         span: Span,
     ) -> Result<Value, LabeledError> {
-        let database = context
-            .get_active_database()
-            .ok_or_else(|| {
-                LabeledError::new("No active database")
-                    .with_label("Use 'cbl use <database>' to select a database", span)
-            })?;
+        let database = context.get_active_database().ok_or_else(|| {
+            LabeledError::new("No active database")
+                .with_label("Use 'cbl use <database>' to select a database", span)
+        })?;
 
         let scope_name = scope.unwrap_or("_default");
         let collection_name = collection.unwrap_or("_default");
@@ -129,16 +124,17 @@ impl FtsIndexOperation {
                     .with_label("Collection does not exist", span)
             })?;
 
-        let index_names = collection_obj
-            .get_index_names()
-            .map_err(|e| {
-                LabeledError::new("Failed to list indexes")
-                    .with_label(format!("Index listing error: {}", e), span)
-            })?;
+        let index_names = collection_obj.get_index_names().map_err(|e| {
+            LabeledError::new("Failed to list indexes")
+                .with_label(format!("Index listing error: {}", e), span)
+        })?;
 
         let mut records = Vec::new();
         for name_value in &index_names {
-            let name = name_value.as_string().map(|s| s.to_string()).unwrap_or_default();
+            let name = name_value
+                .as_string()
+                .map(|s| s.to_string())
+                .unwrap_or_default();
             let record = nu_protocol::Record::from_iter(vec![(
                 "name".to_string(),
                 Value::string(name, span),
@@ -158,12 +154,10 @@ impl FtsIndexOperation {
         collection: Option<&str>,
         span: Span,
     ) -> Result<String, LabeledError> {
-        let database = context
-            .get_active_database()
-            .ok_or_else(|| {
-                LabeledError::new("No active database")
-                    .with_label("Use 'cbl use <database>' to select a database", span)
-            })?;
+        let database = context.get_active_database().ok_or_else(|| {
+            LabeledError::new("No active database")
+                .with_label("Use 'cbl use <database>' to select a database", span)
+        })?;
 
         let scope_name = scope.unwrap_or("_default");
         let collection_name = collection.unwrap_or("_default");
@@ -190,12 +184,10 @@ impl FtsIndexOperation {
                     .with_label("Collection does not exist", span)
             })?;
 
-        collection_obj
-            .delete_index(index_name)
-            .map_err(|e| {
-                LabeledError::new(format!("Failed to delete index '{}'", index_name))
-                    .with_label(format!("Index deletion error: {}", e), span)
-            })?;
+        collection_obj.delete_index(index_name).map_err(|e| {
+            LabeledError::new(format!("Failed to delete index '{}'", index_name))
+                .with_label(format!("Index deletion error: {}", e), span)
+        })?;
 
         Ok(format!("Index '{}' deleted successfully", index_name))
     }
@@ -226,12 +218,10 @@ impl FtsSearchOperation {
         _ranking: Option<&str>,
         span: Span,
     ) -> Result<PipelineData, LabeledError> {
-        let database = context
-            .get_active_database()
-            .ok_or_else(|| {
-                LabeledError::new("No active database")
-                    .with_label("Use 'cbl use <database>' to select a database", span)
-            })?;
+        let database = context.get_active_database().ok_or_else(|| {
+            LabeledError::new("No active database")
+                .with_label("Use 'cbl use <database>' to select a database", span)
+        })?;
 
         let scope_name = scope.unwrap_or("_default");
         let collection_name = collection.unwrap_or("_default");
@@ -262,7 +252,10 @@ impl FtsSearchOperation {
 
         let mut results = Vec::new();
         while let Some(result) = result_set.next_row() {
-            results.push(crate::fleece_nu::fleece_to_nu(result.as_dict().as_value(), span));
+            results.push(crate::fleece_nu::fleece_to_nu(
+                result.as_dict().as_value(),
+                span,
+            ));
         }
 
         if results.is_empty() {

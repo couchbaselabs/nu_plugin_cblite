@@ -1,14 +1,14 @@
 use crate::CouchbaseLitePlugin;
 use nu_plugin::{EngineInterface, EvaluatedCall, PluginCommand};
 use nu_protocol::{
-    record, Category, Example, LabeledError, PipelineData, Signature, SyntaxShape, Type, Value,
+    Category, Example, LabeledError, PipelineData, Signature, SyntaxShape, Type, Value, record,
 };
 
 #[cfg(feature = "enterprise")]
 use crate::model_io::{self, Format, Inference};
 #[cfg(feature = "enterprise")]
 use couchbase_lite::{
-    register_predictive_model, unregister_predictive_model, Dict, MutableDict, PredictiveModel,
+    Dict, MutableDict, PredictiveModel, register_predictive_model, unregister_predictive_model,
 };
 #[cfg(feature = "enterprise")]
 use std::collections::HashMap;
@@ -62,7 +62,12 @@ struct Registered {
 #[cfg(feature = "enterprise")]
 impl Registered {
     fn run(&self, input: &[f32]) -> Result<Vec<f64>, String> {
-        Ok(self.model.infer(input)?.into_iter().map(f64::from).collect())
+        Ok(self
+            .model
+            .infer(input)?
+            .into_iter()
+            .map(f64::from)
+            .collect())
     }
 }
 
@@ -135,7 +140,9 @@ pub struct CblPredictionRegister;
 impl PluginCommand for CblPredictionRegister {
     type Plugin = CouchbaseLitePlugin;
 
-    fn name(&self) -> &str { "cbl prediction register" }
+    fn name(&self) -> &str {
+        "cbl prediction register"
+    }
 
     fn description(&self) -> &str {
         "Register a predictive model (ONNX or LiteRT) for use in PREDICTION() queries"
@@ -152,11 +159,35 @@ ONNX models run on the CPU with tract; .tflite models run with LiteRT and need a
     fn signature(&self) -> Signature {
         Signature::build(self.name())
             .description(self.description())
-            .required("name", SyntaxShape::String, "Model name used in PREDICTION() expressions")
-            .named("onnx", SyntaxShape::String, "Path to an ONNX model file", None)
-            .named("tflite", SyntaxShape::String, "Path to a LiteRT (.tflite) model file", None)
-            .named("input-field",  SyntaxShape::String, "Input dict key containing the float array (default: input)",  None)
-            .named("output-field", SyntaxShape::String, "Output dict key for the result array (default: output)", None)
+            .required(
+                "name",
+                SyntaxShape::String,
+                "Model name used in PREDICTION() expressions",
+            )
+            .named(
+                "onnx",
+                SyntaxShape::String,
+                "Path to an ONNX model file",
+                None,
+            )
+            .named(
+                "tflite",
+                SyntaxShape::String,
+                "Path to a LiteRT (.tflite) model file",
+                None,
+            )
+            .named(
+                "input-field",
+                SyntaxShape::String,
+                "Input dict key containing the float array (default: input)",
+                None,
+            )
+            .named(
+                "output-field",
+                SyntaxShape::String,
+                "Output dict key for the result array (default: output)",
+                None,
+            )
             .input_output_types(vec![(Type::Nothing, Type::String)])
             .category(Category::Database)
     }
@@ -198,15 +229,19 @@ ONNX models run on the CPU with tract; .tflite models run with LiteRT and need a
         #[cfg(feature = "enterprise")]
         {
             let name: String = call.req(0)?;
-            let input_field  = call.get_flag::<String>("input-field")?.unwrap_or_else(|| "input".into());
-            let output_field = call.get_flag::<String>("output-field")?.unwrap_or_else(|| "output".into());
+            let input_field = call
+                .get_flag::<String>("input-field")?
+                .unwrap_or_else(|| "input".into());
+            let output_field = call
+                .get_flag::<String>("output-field")?
+                .unwrap_or_else(|| "output".into());
             let onnx: Option<String> = call.get_flag("onnx")?;
             let tflite: Option<String> = call.get_flag("tflite")?;
 
             let chosen = match (onnx, tflite) {
                 (Some(_), Some(_)) => {
                     return Err(LabeledError::new("Give --onnx or --tflite, not both")
-                        .with_label("one model per name", span))
+                        .with_label("one model per name", span));
                 }
                 (Some(path), None) => Some((path, Format::Onnx, "--onnx")),
                 (None, Some(path)) => Some((path, Format::Tflite, "--tflite")),
@@ -217,16 +252,23 @@ ONNX models run on the CPU with tract; .tflite models run with LiteRT and need a
                 Some((path, expected, flag)) => {
                     let path = std::path::Path::new(&path);
                     if model_io::format_of(path).ok() != Some(expected) {
-                        return Err(LabeledError::new(format!("{flag} expects a {} file", match expected {
-                            Format::Onnx => ".onnx",
-                            Format::Tflite => ".tflite",
-                        }))
+                        return Err(LabeledError::new(format!(
+                            "{flag} expects a {} file",
+                            match expected {
+                                Format::Onnx => ".onnx",
+                                Format::Tflite => ".tflite",
+                            }
+                        ))
                         .with_label(path.display().to_string(), span));
                     }
                     let model = model_io::load_inference(path).map_err(|e| {
                         LabeledError::new("Failed to load the model").with_label(e, span)
                     })?;
-                    Arc::new(Registered { model, input_name: input_field, output_name: output_field })
+                    Arc::new(Registered {
+                        model,
+                        input_name: input_field,
+                        output_name: output_field,
+                    })
                 }
                 None => Arc::new(Registered {
                     model: Arc::new(Stub),
@@ -236,7 +278,10 @@ ONNX models run on the CPU with tract; .tflite models run with LiteRT and need a
             };
 
             // register under the name: replace an earlier model of the same name
-            if lock_registry().insert(name.clone(), Arc::clone(&registered)).is_some() {
+            if lock_registry()
+                .insert(name.clone(), Arc::clone(&registered))
+                .is_some()
+            {
                 unregister_predictive_model(&name);
             }
             if registered.model.runtime() == "stub" {
@@ -266,8 +311,12 @@ pub struct CblPredictionUnregister;
 impl PluginCommand for CblPredictionUnregister {
     type Plugin = CouchbaseLitePlugin;
 
-    fn name(&self) -> &str { "cbl prediction unregister" }
-    fn description(&self) -> &str { "Unregister a previously registered predictive model" }
+    fn name(&self) -> &str {
+        "cbl prediction unregister"
+    }
+    fn description(&self) -> &str {
+        "Unregister a previously registered predictive model"
+    }
 
     fn signature(&self) -> Signature {
         Signature::build(self.name())
@@ -320,7 +369,9 @@ pub struct CblPredictionRun;
 impl PluginCommand for CblPredictionRun {
     type Plugin = CouchbaseLitePlugin;
 
-    fn name(&self) -> &str { "cbl prediction run" }
+    fn name(&self) -> &str {
+        "cbl prediction run"
+    }
 
     fn description(&self) -> &str {
         "Run a registered predictive model on a list of numbers, without a query"
@@ -336,7 +387,11 @@ model's input field)."
         Signature::build(self.name())
             .description(self.description())
             .required("name", SyntaxShape::String, "The registered model to run")
-            .optional("input", SyntaxShape::Any, "The list of numbers (or the pipeline)")
+            .optional(
+                "input",
+                SyntaxShape::Any,
+                "The list of numbers (or the pipeline)",
+            )
             .input_output_types(vec![
                 (Type::Nothing, Type::record()),
                 (Type::List(Box::new(Type::Number)), Type::record()),
@@ -382,10 +437,15 @@ model's input field)."
             };
             // a record holds the numbers under the input field
             let value = match value {
-                Value::Record { val, .. } => val.get(&model.input_name).cloned().ok_or_else(|| {
-                    LabeledError::new(format!("The record has no '{}' field", model.input_name))
-                        .with_label("give a list of numbers, or a record with the input field", span)
-                })?,
+                Value::Record { val, .. } => {
+                    val.get(&model.input_name).cloned().ok_or_else(|| {
+                        LabeledError::new(format!("The record has no '{}' field", model.input_name))
+                            .with_label(
+                                "give a list of numbers, or a record with the input field",
+                                span,
+                            )
+                    })?
+                }
                 other => other,
             };
             let numbers = match value {
@@ -400,12 +460,12 @@ model's input field)."
                     .collect::<Result<Vec<_>, _>>()?,
                 other => {
                     return Err(LabeledError::new("Expected a list of numbers")
-                        .with_label(format!("found {}", other.get_type()), span))
+                        .with_label(format!("found {}", other.get_type()), span));
                 }
             };
-            let output = model.run(&numbers).map_err(|e| {
-                LabeledError::new("The model failed").with_label(e, span)
-            })?;
+            let output = model
+                .run(&numbers)
+                .map_err(|e| LabeledError::new("The model failed").with_label(e, span))?;
             return Ok(PipelineData::Value(
                 Value::record(
                     record! {

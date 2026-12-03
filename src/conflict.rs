@@ -6,7 +6,7 @@
 use crate::fleece_nu::{fleece_to_nu, record_to_dict};
 use couchbase_lite::{ConflictResolver, Document};
 use nu_plugin::EngineInterface;
-use nu_protocol::{engine::Closure, record, LabeledError, Span, Spanned, Value};
+use nu_protocol::{LabeledError, Span, Spanned, Value, engine::Closure, record};
 use std::sync::Arc;
 
 /// Which revision of a conflicting document to keep.
@@ -145,14 +145,21 @@ pub type ErrorSink = Arc<dyn Fn(String) + Send + Sync>;
 
 /// The argument of a resolver closure: the revisions' properties and timestamps (nanoseconds
 /// since the Unix epoch), `null` for a revision that was deleted.
-fn conflict_record(id: &str, local: Option<&Document>, remote: Option<&Document>, span: Span) -> Value {
+fn conflict_record(
+    id: &str,
+    local: Option<&Document>,
+    remote: Option<&Document>,
+    span: Span,
+) -> Value {
     let properties = |d: Option<&Document>| {
         d.map_or(Value::nothing(span), |d| {
             fleece_to_nu(d.properties().as_value(), span)
         })
     };
     let timestamp = |d: Option<&Document>| {
-        d.map_or(Value::nothing(span), |d| Value::int(d.timestamp() as i64, span))
+        d.map_or(Value::nothing(span), |d| {
+            Value::int(d.timestamp() as i64, span)
+        })
     };
     Value::record(
         record! {
@@ -302,7 +309,10 @@ mod tests {
     fn a_record_becomes_the_merged_document() {
         let span = Span::unknown();
         let merged = resolve_from_value(
-            Value::record(record! { "v" => Value::int(99, span), "extra" => Value::bool(true, span) }, span),
+            Value::record(
+                record! { "v" => Value::int(99, span), "extra" => Value::bool(true, span) },
+                span,
+            ),
             Some(doc(1)),
             Some(doc(2)),
         )
@@ -337,18 +347,31 @@ mod tests {
     #[test]
     fn a_closure_is_a_choice_that_must_be_waited_for() {
         let span = Span::unknown();
-        let closure = Value::closure(Closure { block_id: nu_protocol::BlockId::new(0), captures: vec![] }, span);
+        let closure = Value::closure(
+            Closure {
+                block_id: nu_protocol::BlockId::new(0),
+                captures: vec![],
+            },
+            span,
+        );
         let choice = parse_choice(Some(closure), span).unwrap().unwrap();
         assert!(matches!(choice, ConflictChoice::Closure(_)));
         assert!(choice.require_waiting("use --wait", span).is_err());
-        assert!(ConflictChoice::Strategy(ConflictStrategy::Local)
-            .require_waiting("use --wait", span)
-            .is_ok());
+        assert!(
+            ConflictChoice::Strategy(ConflictStrategy::Local)
+                .require_waiting("use --wait", span)
+                .is_ok()
+        );
     }
 
     #[test]
     fn fixed_strategies_ignore_the_revisions() {
-        for (l, r) in [(Some(1), Some(2)), (Some(2), Some(1)), (None, Some(1)), (Some(1), None)] {
+        for (l, r) in [
+            (Some(1), Some(2)),
+            (Some(2), Some(1)),
+            (None, Some(1)),
+            (Some(1), None),
+        ] {
             assert_eq!(ConflictStrategy::Local.decide(l, r), Pick::Local);
             assert_eq!(ConflictStrategy::Remote.decide(l, r), Pick::Remote);
             assert_eq!(ConflictStrategy::Delete.decide(l, r), Pick::Delete);

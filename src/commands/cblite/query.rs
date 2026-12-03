@@ -1,5 +1,5 @@
-use crate::ops::query_ops;
 use crate::CouchbaseLitePlugin;
+use crate::ops::query_ops;
 use nu_plugin::{EvaluatedCall, PluginCommand};
 use nu_protocol::{Category, Example, LabeledError, PipelineData, Signature, SyntaxShape};
 
@@ -15,12 +15,42 @@ impl PluginCommand for CblQuery {
     fn signature(&self) -> Signature {
         Signature::build(self.name())
             .required("query", SyntaxShape::String, "N1QL query to execute")
-            .named("database", SyntaxShape::String, "Database name (uses context if not provided)", Some('d'))
-            .named("path", SyntaxShape::String, "Database path (uses context if not provided)", Some('p'))
-            .named("encryption-key", SyntaxShape::String, "Database encryption key (uses context if not provided)", Some('k'))
-            .named("scope", SyntaxShape::String, "Scope name (uses context if not provided)", Some('s'))
-            .named("collection", SyntaxShape::String, "Collection name (uses context if not provided)", Some('c'))
-            .named("limit", SyntaxShape::Int, "Limit number of results", Some('l'))
+            .named(
+                "database",
+                SyntaxShape::String,
+                "Database name (uses context if not provided)",
+                Some('d'),
+            )
+            .named(
+                "path",
+                SyntaxShape::String,
+                "Database path (uses context if not provided)",
+                Some('p'),
+            )
+            .named(
+                "encryption-key",
+                SyntaxShape::String,
+                "Database encryption key (uses context if not provided)",
+                Some('k'),
+            )
+            .named(
+                "scope",
+                SyntaxShape::String,
+                "Scope name (uses context if not provided)",
+                Some('s'),
+            )
+            .named(
+                "collection",
+                SyntaxShape::String,
+                "Collection name (uses context if not provided)",
+                Some('c'),
+            )
+            .named(
+                "limit",
+                SyntaxShape::Int,
+                "Limit number of results",
+                Some('l'),
+            )
             .switch("explain", "Show query execution plan", Some('e'))
             .category(Category::Database)
     }
@@ -78,7 +108,7 @@ impl PluginCommand for CblQuery {
             encryption_key,
             scope,
             collection,
-            call.head
+            call.head,
         )
     }
 }

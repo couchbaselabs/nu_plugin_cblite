@@ -12,14 +12,16 @@
 use proc_macro::TokenStream;
 use proc_macro2::{Ident, Literal, Span, TokenStream as TS};
 use quote::{format_ident, quote};
-use syn::{parse::Parse, parse_macro_input, Expr, ExprLit, ExprMacro, Lit, LitBool, LitStr, Macro, Token};
+use syn::{
+    Expr, ExprLit, ExprMacro, Lit, LitBool, LitStr, Macro, Token, parse::Parse, parse_macro_input,
+};
 
 use openapiv3::{OpenAPI, Operation, Parameter, PathItem, ReferenceOr};
 use syn::parse::ParseStream;
 
 /// openapi_nu!(spec = <expr>)
 /// where <expr> is either a string literal or include_str!("path")
-use syn::{punctuated::Punctuated};
+use syn::punctuated::Punctuated;
 
 struct MacroInput {
     spec_expr: Expr,
@@ -48,14 +50,20 @@ impl Parse for MacroInput {
                     public = Some(kv.value);
                 }
                 other => {
-                    return Err(syn::Error::new_spanned(kv.key, format!("unknown key `{other}`")));
+                    return Err(syn::Error::new_spanned(
+                        kv.key,
+                        format!("unknown key `{other}`"),
+                    ));
                 }
             }
         }
 
         let spec_expr = spec.ok_or_else(|| input.error("missing `spec = <expr>`"))?;
         let public_expr = public.ok_or_else(|| input.error("missing `public = <expr>`"))?;
-        Ok(Self { spec_expr, public_expr })
+        Ok(Self {
+            spec_expr,
+            public_expr,
+        })
     }
 }
 
@@ -75,8 +83,11 @@ impl Parse for KeyValue {
 
 #[proc_macro]
 pub fn openapi_nu(input: TokenStream) -> TokenStream {
-    let MacroInput { spec_expr,public_expr } = parse_macro_input!(input as MacroInput);
-      // Resolve the spec contents now (supports string literal or include_str!("path"))
+    let MacroInput {
+        spec_expr,
+        public_expr,
+    } = parse_macro_input!(input as MacroInput);
+    // Resolve the spec contents now (supports string literal or include_str!("path"))
     let spec_src = match resolve_spec_to_string(&spec_expr) {
         Ok(s) => s,
         Err(e) => return e.to_compile_error().into(),
@@ -101,7 +112,9 @@ pub fn openapi_nu(input: TokenStream) -> TokenStream {
 
 fn resolve_spec_to_bool(expr: &Expr) -> Result<bool, syn::Error> {
     match expr {
-        Expr::Lit(ExprLit { lit: Lit::Bool(s), .. }) => Ok(s.value()),
+        Expr::Lit(ExprLit {
+            lit: Lit::Bool(s), ..
+        }) => Ok(s.value()),
         _ => Err(syn::Error::new_spanned(
             expr,
             "spec must be a string literal or include_str!(\"...\")",
@@ -111,8 +124,13 @@ fn resolve_spec_to_bool(expr: &Expr) -> Result<bool, syn::Error> {
 
 fn resolve_spec_to_string(expr: &Expr) -> Result<String, syn::Error> {
     match expr {
-        Expr::Lit(ExprLit { lit: Lit::Str(s), .. }) => Ok(s.value()),
-        Expr::Macro(ExprMacro { mac: Macro { path, tokens, .. }, .. }) => {
+        Expr::Lit(ExprLit {
+            lit: Lit::Str(s), ..
+        }) => Ok(s.value()),
+        Expr::Macro(ExprMacro {
+            mac: Macro { path, tokens, .. },
+            ..
+        }) => {
             // Handle include_str!("path")
             if path.is_ident("include_str") {
                 // Expect: ("...") as tokens
@@ -120,18 +138,24 @@ fn resolve_spec_to_string(expr: &Expr) -> Result<String, syn::Error> {
                 if let Lit::Str(s) = lit {
                     let rel = s.value();
                     // Resolve against caller's manifest dir
-                    let manifest_dir = std::env::var("CARGO_MANIFEST_DIR")
-                        .unwrap_or_else(|_| ".".to_string());
+                    let manifest_dir =
+                        std::env::var("CARGO_MANIFEST_DIR").unwrap_or_else(|_| ".".to_string());
                     let path = std::path::Path::new(&manifest_dir).join(rel);
                     let content = std::fs::read_to_string(&path).map_err(|e| {
                         syn::Error::new_spanned(
                             expr,
-                            format!("include_str! path could not be read: {} ({e})", path.display()),
+                            format!(
+                                "include_str! path could not be read: {} ({e})",
+                                path.display()
+                            ),
                         )
                     })?;
                     Ok(content)
                 } else {
-                    Err(syn::Error::new_spanned(tokens, "include_str! expects a string literal path"))
+                    Err(syn::Error::new_spanned(
+                        tokens,
+                        "include_str! expects a string literal path",
+                    ))
                 }
             } else {
                 Err(syn::Error::new_spanned(
@@ -180,7 +204,9 @@ fn build_from_openapi(openapi: &OpenAPI, public: bool) -> TS {
                 } else {
                     false
                 };
-                if (!exclude) { gen_command(path, method, op, &mut structs, &mut impls, &mut ctor); }
+                if (!exclude) {
+                    gen_command(path, method, op, &mut structs, &mut impls, &mut ctor);
+                }
             }
         }
     }
@@ -190,7 +216,6 @@ fn build_from_openapi(openapi: &OpenAPI, public: bool) -> TS {
     } else {
         quote! { let syncs = context.get_registered_admin_syncs(); }
     };
-
 
     let env_timeout = format!("{}_TIMEOUT", plugin_env_prefix);
     let env_verbose = format!("{}_VERBOSE", plugin_env_prefix);
@@ -341,7 +366,14 @@ fn build_from_openapi(openapi: &OpenAPI, public: bool) -> TS {
     }
 }
 
-fn gen_command(path: &str, method: &str, op: &Operation, structs: &mut Vec<TS>, impls: &mut Vec<TS>, ctor: &mut Vec<TS>) {
+fn gen_command(
+    path: &str,
+    method: &str,
+    op: &Operation,
+    structs: &mut Vec<TS>,
+    impls: &mut Vec<TS>,
+    ctor: &mut Vec<TS>,
+) {
     // Struct name
     let struct_name = if let Some(id) = &op.operation_id {
         format!("{}Command", to_pascal_case(id))
@@ -353,15 +385,27 @@ fn gen_command(path: &str, method: &str, op: &Operation, structs: &mut Vec<TS>, 
 
     // Command display name
     let cmd_name = if let Some(ext) = op.extensions.get("x-cli-name") {
-        ext.as_str().expect("could not parse x-cli-name").to_string()
+        ext.as_str()
+            .expect("could not parse x-cli-name")
+            .to_string()
     } else if let Some(id) = &op.operation_id {
         to_kebab_case(id)
     } else {
-        let clean = path.replace('/', " ").replace('{', "").replace('}', "").trim().to_string();
+        let clean = path
+            .replace('/', " ")
+            .replace('{', "")
+            .replace('}', "")
+            .trim()
+            .to_string();
         format!("{} {}", method.to_lowercase(), clean.to_lowercase())
     };
 
-    let desc = op.summary.as_deref().or(op.description.as_deref()).unwrap_or("No description").to_string();
+    let desc = op
+        .summary
+        .as_deref()
+        .or(op.description.as_deref())
+        .unwrap_or("No description")
+        .to_string();
     let desc_lit = Literal::string(&desc);
     let name_lit = Literal::string(&cmd_name);
 
@@ -469,12 +513,16 @@ fn build_signature_parts(op: &Operation) -> Vec<TS> {
             let short = if let Some(s) = data.extensions.get("x-cli-short") {
                 let c = s.as_str().unwrap_or_default().chars().next().unwrap_or('x');
                 quote! { Some(#c) }
-            } else { quote! { None } };
+            } else {
+                quote! { None }
+            };
 
             if data.required {
                 v.push(quote! { .required(#nm_lit, nu_protocol::SyntaxShape::String, #desc_lit) });
             } else {
-                v.push(quote! { .named(#nm_lit, nu_protocol::SyntaxShape::String, #desc_lit, #short) });
+                v.push(
+                    quote! { .named(#nm_lit, nu_protocol::SyntaxShape::String, #desc_lit, #short) },
+                );
             }
         }
     }
@@ -616,7 +664,10 @@ fn gen_url_expr(path: &str, op: &Operation) -> TS {
         template = template.replace(&format!("{{{}}}", p), "{}");
     }
     let tmpl_lit = Literal::string(&template);
-    let args: Vec<Ident> = path_params.iter().map(|n| safe_ident_from_param(n)).collect();
+    let args: Vec<Ident> = path_params
+        .iter()
+        .map(|n| safe_ident_from_param(n))
+        .collect();
 
     quote! { format!(#tmpl_lit, endpoint, #( #args ),* ) }
 }
@@ -645,9 +696,8 @@ fn gen_query_params(op: &Operation) -> TS {
 }
 
 fn gen_header_params(op: &Operation) -> TS {
-    let mut lines: Vec<TS> = vec![
-        quote! { request = request.header("User-Agent", get_default_user_agent()); }
-    ];
+    let mut lines: Vec<TS> =
+        vec![quote! { request = request.header("User-Agent", get_default_user_agent()); }];
     for p in &op.parameters {
         if let ReferenceOr::Item(p) = p {
             if let Parameter::Header { .. } = p {
@@ -672,7 +722,7 @@ fn gen_header_params(op: &Operation) -> TS {
 fn gen_body_apply(op: &Operation, method: &str, schema_lit: Option<Literal>) -> TS {
     let has_schema = schema_lit.is_some();
     let (required, ct) = request_body_req_and_ct(op);
-        let json_validation_block = if has_schema {
+    let json_validation_block = if has_schema {
         let lit = schema_lit.unwrap();
         quote! {
             if should_validate_schema() {
@@ -717,7 +767,8 @@ fn gen_body_apply(op: &Operation, method: &str, schema_lit: Option<Literal>) -> 
             if is_verbose() { eprintln!("Request body (form): {}", body); }
             request = request.header("Content-Type", "application/x-www-form-urlencoded").body(body);
         },
-        (Some(false), Some("application/x-www-form-urlencoded")) | (None, Some("application/x-www-form-urlencoded")) => quote! {
+        (Some(false), Some("application/x-www-form-urlencoded"))
+        | (None, Some("application/x-www-form-urlencoded")) => quote! {
             if !body.is_empty() {
                 if is_verbose() { eprintln!("Request body (form): {}", body); }
                 request = request.header("Content-Type", "application/x-www-form-urlencoded").body(body);
@@ -748,11 +799,21 @@ fn gen_body_apply(op: &Operation, method: &str, schema_lit: Option<Literal>) -> 
 
 fn get_operations(path_item: &PathItem) -> Vec<(&'static str, &Operation)> {
     let mut v = Vec::new();
-    if let Some(op) = &path_item.get { v.push(("get", op)); }
-    if let Some(op) = &path_item.post { v.push(("post", op)); }
-    if let Some(op) = &path_item.put { v.push(("put", op)); }
-    if let Some(op) = &path_item.delete { v.push(("delete", op)); }
-    if let Some(op) = &path_item.patch { v.push(("patch", op)); }
+    if let Some(op) = &path_item.get {
+        v.push(("get", op));
+    }
+    if let Some(op) = &path_item.post {
+        v.push(("post", op));
+    }
+    if let Some(op) = &path_item.put {
+        v.push(("put", op));
+    }
+    if let Some(op) = &path_item.delete {
+        v.push(("delete", op));
+    }
+    if let Some(op) = &path_item.patch {
+        v.push(("patch", op));
+    }
     v
 }
 
@@ -763,7 +824,9 @@ fn to_pascal_case(s: &str) -> String {
             let mut chars = word.chars();
             match chars.next() {
                 None => String::new(),
-                Some(first) => first.to_uppercase().collect::<String>() + &chars.as_str().to_lowercase(),
+                Some(first) => {
+                    first.to_uppercase().collect::<String>() + &chars.as_str().to_lowercase()
+                }
             }
         })
         .collect()
@@ -771,7 +834,13 @@ fn to_pascal_case(s: &str) -> String {
 
 fn to_kebab_case(s: &str) -> String {
     s.chars()
-        .map(|c| if c.is_alphanumeric() || c == '-' { c.to_ascii_lowercase() as char } else { '-' })
+        .map(|c| {
+            if c.is_alphanumeric() || c == '-' {
+                c.to_ascii_lowercase() as char
+            } else {
+                '-'
+            }
+        })
         .collect::<String>()
         .split('-')
         .filter(|s| !s.is_empty())
@@ -789,19 +858,23 @@ fn safe_ident_from_param(name: &str) -> Ident {
             s.push('_');
         }
     }
-    while s.contains("__") { s = s.replace("__", "_"); }
+    while s.contains("__") {
+        s = s.replace("__", "_");
+    }
     s = s.trim_matches('_').to_string();
     if s.is_empty() || s.chars().next().unwrap().is_ascii_digit() {
         s = format!("param_{}", s);
     }
     const RESERVED: &[&str] = &[
-        "as","break","const","continue","crate","else","enum","extern","false","fn","for","if",
-        "impl","in","let","loop","match","mod","move","mut","pub","ref","return","self","Self",
-        "static","struct","super","trait","true","type","unsafe","use","where","while","async",
-        "await","dyn","try","abstract","become","box","do","final","macro","override","priv",
-        "typeof","unsized","virtual","yield",
+        "as", "break", "const", "continue", "crate", "else", "enum", "extern", "false", "fn",
+        "for", "if", "impl", "in", "let", "loop", "match", "mod", "move", "mut", "pub", "ref",
+        "return", "self", "Self", "static", "struct", "super", "trait", "true", "type", "unsafe",
+        "use", "where", "while", "async", "await", "dyn", "try", "abstract", "become", "box", "do",
+        "final", "macro", "override", "priv", "typeof", "unsized", "virtual", "yield",
     ];
-    if RESERVED.contains(&s.as_str()) { s.push('_'); }
+    if RESERVED.contains(&s.as_str()) {
+        s.push('_');
+    }
     Ident::new(&s, Span::call_site())
 }
 
@@ -816,7 +889,10 @@ fn request_body_req_and_desc(op: &Operation) -> Option<(bool, String)> {
     op.request_body.as_ref().and_then(|rb| match rb {
         ReferenceOr::Item(b) => {
             let required = b.required;
-            let desc = b.description.clone().unwrap_or_else(|| "Request body".into());
+            let desc = b
+                .description
+                .clone()
+                .unwrap_or_else(|| "Request body".into());
             Some((required, desc))
         }
         _ => None,
@@ -831,7 +907,11 @@ fn request_body_req_and_ct(op: &Operation) -> (Option<bool>, Option<String>) {
         } else if b.content.contains_key("application/x-www-form-urlencoded") {
             "application/x-www-form-urlencoded".to_string()
         } else {
-            b.content.keys().next().map(|s| s.to_string()).unwrap_or_else(|| "application/json".into())
+            b.content
+                .keys()
+                .next()
+                .map(|s| s.to_string())
+                .unwrap_or_else(|| "application/json".into())
         };
         (Some(required), Some(ct))
     } else {
@@ -842,10 +922,12 @@ fn request_body_req_and_ct(op: &Operation) -> (Option<bool>, Option<String>) {
 fn request_body_schema_json(op: &Operation) -> Option<String> {
     if let Some(ReferenceOr::Item(b)) = op.request_body.as_ref() {
         if let Some(media) = b.content.get("application/json") {
-            media.schema.as_ref().and_then(|s| if let ReferenceOr::Item(schema) = s {
-                serde_json::to_string(schema).ok()
-            } else {
-                None
+            media.schema.as_ref().and_then(|s| {
+                if let ReferenceOr::Item(schema) = s {
+                    serde_json::to_string(schema).ok()
+                } else {
+                    None
+                }
             })
         } else {
             None

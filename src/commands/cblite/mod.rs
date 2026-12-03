@@ -1,39 +1,39 @@
 mod doc;
-mod query;
 mod index;
-pub mod utils;
+mod query;
 mod replication;
 mod stream;
+pub mod utils;
 
-mod scopes;
 mod blob;
 mod database;
-mod expiration;
-mod vector;
-mod schema;
-mod fts;
-mod prediction;
 #[cfg(feature = "enterprise")]
 mod embed;
+mod expiration;
+mod fts;
 #[cfg(feature = "enterprise")]
 mod model;
+mod prediction;
+mod schema;
+mod scopes;
+mod vector;
 
 pub use crate::commands::cbm::env::*;
 pub use doc::*;
-pub use query::*;
 pub use index::*;
+pub use query::*;
 pub use replication::*;
 pub use stream::*;
 
-pub use scopes::*;
 pub use blob::*;
 pub use database::*;
-pub use vector::*;
-pub use expiration::*;
-pub use schema::*;
-pub use fts::*;
-pub use prediction::*;
 #[cfg(feature = "enterprise")]
 pub use embed::*;
+pub use expiration::*;
+pub use fts::*;
 #[cfg(feature = "enterprise")]
 pub use model::*;
+pub use prediction::*;
+pub use schema::*;
+pub use scopes::*;
+pub use vector::*;

@@ -1,15 +1,14 @@
-use crate::ops::database_ops::DatabaseOperations;
 use crate::CouchbaseLitePlugin;
+use crate::context::CblContext;
+use crate::ops::database_ops::DatabaseOperations;
 use nu_plugin::{EngineInterface, EvaluatedCall, PluginCommand};
 use nu_protocol::{Category, LabeledError, PipelineData, Signature, Span, SyntaxShape};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
-use crate::context::CblContext;
 
 pub struct CBMInit;
 
 impl PluginCommand for CBMInit {
-
     type Plugin = CouchbaseLitePlugin;
 
     fn name(&self) -> &'static str {
@@ -18,7 +17,12 @@ impl PluginCommand for CBMInit {
 
     fn signature(&self) -> Signature {
         Signature::build("cbm init")
-            .named("config-path", SyntaxShape::String, "Path to a cbm config folder.", Some('c'))
+            .named(
+                "config-path",
+                SyntaxShape::String,
+                "Path to a cbm config folder.",
+                Some('c'),
+            )
             .category(Category::Custom("couchbase".to_string()))
     }
 
@@ -26,27 +30,31 @@ impl PluginCommand for CBMInit {
         "Initialize the Couchbase Mobile plugin"
     }
 
-
-    fn run(&self, plugin: &Self::Plugin, engine: &EngineInterface, call: &EvaluatedCall, _input: PipelineData) -> Result<PipelineData, LabeledError> {
+    fn run(
+        &self,
+        plugin: &Self::Plugin,
+        engine: &EngineInterface,
+        call: &EvaluatedCall,
+        _input: PipelineData,
+    ) -> Result<PipelineData, LabeledError> {
         let config_path_string = call.get_flag::<String>("config-path")?;
         let config_path = config_path_string.map(PathBuf::from);
         let mut context = plugin.get_context_mut();
-        engine.set_gc_disabled(true).expect("GC should be disabled for this plugin");
+        engine
+            .set_gc_disabled(true)
+            .expect("GC should be disabled for this plugin");
         let r = initialize_from_config(&mut context, config_path, call.head);
 
         let left_prompt = engine.get_env_var("PROMPT_COMMAND").unwrap_or(None);
         let right_prompt = engine.get_env_var("PROMPT_COMMAND_RIGHT").unwrap_or(None);
-        context.left_prompt  = left_prompt;
-        context.right_prompt  = right_prompt;
+        context.left_prompt = left_prompt;
+        context.right_prompt = right_prompt;
 
         let prompt = context.build_prompt(engine, call.head);
         context.set_context_prompt(engine, call.head, prompt);
         r
     }
-
-
 }
-
 
 /// Initialize plugin from configuration
 pub fn initialize_from_config(
@@ -64,8 +72,10 @@ pub fn initialize_from_config(
 
     // Create databases from config
     let databases = std::collections::HashMap::new();
-    *context =  make_state(config, databases);
-    let active = context.get_active().expect("There should be an active database");
+    *context = make_state(config, databases);
+    let active = context
+        .get_active()
+        .expect("There should be an active database");
     context.use_database(active.as_str());
 
     Ok(nu_protocol::PipelineData::Value(
@@ -101,11 +111,8 @@ fn make_state(
             if active.is_none() {
                 active = Some(v.identifier().to_owned());
             }
-            let database = crate::database_info::DatabaseInfo::new(
-                name.clone(),
-                path,
-                encryption_key,
-            );
+            let database =
+                crate::database_info::DatabaseInfo::new(name.clone(), path, encryption_key);
             database.set_active_scope(default_scope);
             database.set_active_collection(default_collection);
 

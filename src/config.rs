@@ -91,10 +91,8 @@ impl CBLSHConfig {
             }
         }
 
-
         Ok(Some(config))
     }
-
 
     pub fn location(&self) -> &Option<PathBuf> {
         &self.path
@@ -179,7 +177,10 @@ fn try_config_from_path(mut path: PathBuf) -> Result<Option<CBLSHConfig>, String
             debug!("Could not locate {:?} because of {:?}", path, e);
             Ok(None)
         }
-        Err(e) => Err(format!("Failed to read the config file {}: {e}", path.display())),
+        Err(e) => Err(format!(
+            "Failed to read the config file {}: {e}",
+            path.display()
+        )),
     }
 }
 
@@ -193,16 +194,21 @@ fn try_credentials_from_path(mut path: PathBuf) -> Result<Option<CredentialsFrom
 
     match fs::read_to_string(&path) {
         Ok(r) => CredentialsFromFile::from_str(&r).map(Some).map_err(|e| {
-            format!("Failed to parse the credentials file {}: {e}", path.display())
+            format!(
+                "Failed to parse the credentials file {}: {e}",
+                path.display()
+            )
         }),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
             debug!("Could not locate {:?} because of {:?}", path, e);
             Ok(None)
         }
-        Err(e) => Err(format!("Failed to read the credentials file {}: {e}", path.display())),
+        Err(e) => Err(format!(
+            "Failed to read the credentials file {}: {e}",
+            path.display()
+        )),
     }
 }
-
 
 #[derive(Deserialize, Serialize)]
 pub struct SyncConfig {
@@ -210,18 +216,27 @@ pub struct SyncConfig {
     endpoint: String,
     #[serde(flatten)]
     credentials: CBLiteCredentials,
-    #[serde(rename(deserialize = "pinned-server-certificate", serialize = "pinned-server-certificate"))]
+    #[serde(rename(
+        deserialize = "pinned-server-certificate",
+        serialize = "pinned-server-certificate"
+    ))]
     pinned_server_certificate: Option<String>,
-    #[serde(rename(deserialize = "trusted-root-certificates", serialize = "trusted-root-certificates"))]
+    #[serde(rename(
+        deserialize = "trusted-root-certificates",
+        serialize = "trusted-root-certificates"
+    ))]
     trusted_root_certificates: Option<Vec<String>>,
-    #[serde(rename(deserialize = "accept-self-signed-certificates", serialize = "accept-self-signed-certificates"))]
+    #[serde(rename(
+        deserialize = "accept-self-signed-certificates",
+        serialize = "accept-self-signed-certificates"
+    ))]
     accept_self_signed_certificates: Option<bool>,
     #[serde(rename(deserialize = "public-port", serialize = "public-port"))]
     public_port: Option<i32>,
     #[serde(rename(deserialize = "admin-port", serialize = "admin-port"))]
     admin_port: Option<i32>,
     #[serde(rename(deserialize = "metrics-port", serialize = "metrics-port"))]
-    metrics_port: Option<i32>
+    metrics_port: Option<i32>,
 }
 
 impl SyncConfig {
@@ -303,10 +318,7 @@ pub struct CBLiteConfigBuilder {
 }
 
 impl CBLiteConfigBuilder {
-    pub fn new(
-        identifier: impl Into<String>,
-        path: impl Into<String>,
-    ) -> CBLiteConfigBuilder {
+    pub fn new(identifier: impl Into<String>, path: impl Into<String>) -> CBLiteConfigBuilder {
         Self {
             identifier: identifier.into(),
             path: path.into(),
@@ -383,7 +395,6 @@ impl CBLiteConfig {
     pub fn display_name(&self) -> Option<String> {
         self.display_name.clone()
     }
-
 }
 
 #[derive(Deserialize, Serialize)]
@@ -462,7 +473,6 @@ pub struct CredentialsFromFile {
     version: usize,
     #[serde(alias = "cblite", default)]
     syncs: Vec<SyncCredentialsFromFile>,
-
 }
 
 impl CredentialsFromFile {
@@ -517,14 +527,20 @@ mod tests {
     fn a_missing_config_is_not_an_error() {
         let dir = cbm_dir("missing", &[]);
         assert!(try_config_from_dot_path(dir.clone()).unwrap().is_none());
-        assert!(first_found(&[dir.clone()], try_config_from_dot_path).unwrap().is_none());
+        assert!(
+            first_found(&[dir.clone()], try_config_from_dot_path)
+                .unwrap()
+                .is_none()
+        );
         let _ = fs::remove_dir_all(dir);
     }
 
     #[test]
     fn a_valid_config_is_loaded_with_its_location() {
         let dir = cbm_dir("valid", &[("config", "version = 1\n")]);
-        let config = try_config_from_dot_path(dir.clone()).unwrap().expect("a config");
+        let config = try_config_from_dot_path(dir.clone())
+            .unwrap()
+            .expect("a config");
         assert!(config.location().as_ref().unwrap().ends_with("config"));
         let _ = fs::remove_dir_all(dir);
     }
@@ -534,12 +550,23 @@ mod tests {
         // no `version`
         let dir = cbm_dir(
             "invalid",
-            &[("config", "[[syncs]]\nidentifier = \"x\"\nendpoint = \"ws://127.0.0.1:4984\"\n")],
+            &[(
+                "config",
+                "[[syncs]]\nidentifier = \"x\"\nendpoint = \"ws://127.0.0.1:4984\"\n",
+            )],
         );
-        let problem = try_config_from_dot_path(dir.clone()).err().expect("an error");
-        assert!(problem.contains("Failed to parse the config file"), "{problem}");
+        let problem = try_config_from_dot_path(dir.clone())
+            .err()
+            .expect("an error");
+        assert!(
+            problem.contains("Failed to parse the config file"),
+            "{problem}"
+        );
         assert!(problem.contains("config"), "{problem}");
-        assert!(problem.contains("version"), "the reason is given: {problem}");
+        assert!(
+            problem.contains("version"),
+            "the reason is given: {problem}"
+        );
         // the search stops at the broken file
         assert!(first_found(&[dir.clone()], try_config_from_dot_path).is_err());
         let _ = fs::remove_dir_all(dir);
@@ -548,8 +575,13 @@ mod tests {
     #[test]
     fn an_unusable_credentials_file_is_an_error_too() {
         let dir = cbm_dir("creds", &[("credentials", "not toml at all = = =")]);
-        let problem = try_credentials_from_dot_path(dir.clone()).err().expect("an error");
-        assert!(problem.contains("Failed to parse the credentials file"), "{problem}");
+        let problem = try_credentials_from_dot_path(dir.clone())
+            .err()
+            .expect("an error");
+        assert!(
+            problem.contains("Failed to parse the credentials file"),
+            "{problem}"
+        );
         let _ = fs::remove_dir_all(dir);
     }
 

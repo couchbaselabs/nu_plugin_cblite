@@ -3,20 +3,25 @@
 //! This module provides shared functionality and traits used across different
 //! operation modules to reduce code duplication and improve maintainability.
 
+use crate::context::CblContext;
+use couchbase_lite::collection::Collection;
+use couchbase_lite::scope::Scope;
 use couchbase_lite::{Database, DatabaseConfiguration, EncryptionAlgorithm, EncryptionKey};
 use nu_protocol::{LabeledError, PipelineData, Span, Value};
 use std::path::Path;
-use couchbase_lite::collection::Collection;
-use couchbase_lite::scope::Scope;
-use crate::context::CblContext;
 
 /// Trait for operations that require database context validation
 pub trait DatabaseOperation {
     /// Validate that an active database is available
-    fn validate_active_database(&self, context: &CblContext, span: Span) -> Result<Database, LabeledError> {
-        context.get_active_database()
-            .ok_or_else(|| LabeledError::new("No active database")
-                .with_label("Use 'cbl-cbm use <database>' to select a database", span))
+    fn validate_active_database(
+        &self,
+        context: &CblContext,
+        span: Span,
+    ) -> Result<Database, LabeledError> {
+        context.get_active_database().ok_or_else(|| {
+            LabeledError::new("No active database")
+                .with_label("Use 'cbl-cbm use <database>' to select a database", span)
+        })
     }
 }
 
@@ -45,7 +50,11 @@ pub trait CollectionOperation: DatabaseOperation {
     }
 
     /// Get database, scope, and collection for operations that need all three
-    fn get_database_scope_collection(&self, context: &CblContext, span: Span) -> Result<(Database, String, String), LabeledError> {
+    fn get_database_scope_collection(
+        &self,
+        context: &CblContext,
+        span: Span,
+    ) -> Result<(Database, String, String), LabeledError> {
         let database = self.validate_active_database(context, span)?;
         let (scope_name, collection_name) = self.get_scope_collection(context)?;
 
@@ -76,7 +85,9 @@ pub trait DatabaseConnection {
             #[cfg(feature = "enterprise")]
             let encryption_key = if let Some(key) = encryption_key {
                 EncryptionKey::new_from_password(EncryptionAlgorithm::AES256, key.as_str())
-            } else {None};
+            } else {
+                None
+            };
 
             let db_path_obj = Path::new(&path);
             let config = DatabaseConfiguration {
@@ -86,9 +97,10 @@ pub trait DatabaseConnection {
                 #[cfg(not(feature = "enterprise"))]
                 encryption_key: None,
             };
-            Database::open(&name, Some(config))
-                .map_err(|e| LabeledError::new("Failed to open specified database")
-                    .with_label(format!("Database error: {}", e), span))?
+            Database::open(&name, Some(config)).map_err(|e| {
+                LabeledError::new("Failed to open specified database")
+                    .with_label(format!("Database error: {}", e), span)
+            })?
         } else if let Some(name) = db_name {
             // Open database with name from registered databases
             let db_info = context.get_registered_databases().get(name.as_str())
@@ -100,7 +112,9 @@ pub trait DatabaseConnection {
             #[cfg(feature = "enterprise")]
             let encryption_key = if let Some(key) = registered_encryption_key {
                 EncryptionKey::new_from_password(EncryptionAlgorithm::AES256, key.as_str())
-            } else {None};
+            } else {
+                None
+            };
 
             let db_path_obj = Path::new(&path);
             let config = DatabaseConfiguration {
@@ -110,9 +124,10 @@ pub trait DatabaseConnection {
                 #[cfg(not(feature = "enterprise"))]
                 encryption_key: None,
             };
-            Database::open(&name, Some(config))
-                .map_err(|e| LabeledError::new("Failed to open specified database")
-                    .with_label(format!("Database error: {}", e), span))?
+            Database::open(&name, Some(config)).map_err(|e| {
+                LabeledError::new("Failed to open specified database")
+                    .with_label(format!("Database error: {}", e), span)
+            })?
         } else {
             // Use context database
             context.get_active_database()
@@ -139,7 +154,8 @@ pub trait DatabaseConnection {
         // Get scope and collection from parameters first, then context, then default
         let (scope_name, collection_name) = {
             // Start with context values
-            let (mut scope_name, mut collection_name) = Self::get_scope_collection(context)?.clone();
+            let (mut scope_name, mut collection_name) =
+                Self::get_scope_collection(context)?.clone();
 
             // Override with provided parameters if given
             if let Some(param_scope) = scope {
@@ -154,7 +170,7 @@ pub trait DatabaseConnection {
 
         Ok((database, scope_name, collection_name))
     }
-    
+
     /// Get scope and collection names from context
     fn get_scope_collection(context: &CblContext) -> Result<(String, String), LabeledError> {
         let (scope_name, collection_name) = {
@@ -214,12 +230,18 @@ impl SuccessFormatter {
 
     /// Format a success message with a name
     pub fn with_name(operation: &str, name: &str, span: Span) -> PipelineData {
-        Self::simple(&format!("{} '{}' completed successfully", operation, name), span)
+        Self::simple(
+            &format!("{} '{}' completed successfully", operation, name),
+            span,
+        )
     }
 
     /// Format a success message with operation and details
     pub fn with_details(operation: &str, details: &str, span: Span) -> PipelineData {
-        Self::simple(&format!("{} '{}' completed successfully", operation, details), span)
+        Self::simple(
+            &format!("{} '{}' completed successfully", operation, details),
+            span,
+        )
     }
 }
 

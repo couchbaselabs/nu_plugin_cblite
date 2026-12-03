@@ -23,11 +23,7 @@ impl Clone for DatabaseInfo {
 }
 
 impl DatabaseInfo {
-    pub fn new(
-        name: String,
-        path: String,
-        encryption_key: Option<String>,
-    ) -> Self {
+    pub fn new(name: String, path: String, encryption_key: Option<String>) -> Self {
         Self {
             name,
             path,

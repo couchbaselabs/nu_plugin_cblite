@@ -1,11 +1,11 @@
 //! `cbl model info`: what a model file (ONNX or LiteRT) takes and gives.
 
-use crate::model_io::{self, SignatureInfo, TensorInfo};
 use crate::CouchbaseLitePlugin;
+use crate::model_io::{self, SignatureInfo, TensorInfo};
 use nu_plugin::{EngineInterface, EvaluatedCall, PluginCommand};
 use nu_protocol::{
-    record, Category, Example, LabeledError, PipelineData, Signature, Span, SyntaxShape, Type,
-    Value,
+    Category, Example, LabeledError, PipelineData, Signature, Span, SyntaxShape, Type, Value,
+    record,
 };
 
 /// A dimension: a number when it is one, a name (`batch`, `sequence`) otherwise.
@@ -68,7 +68,11 @@ can have several signatures (a text embedder: embed_64, embed_512...); an ONNX m
 
     fn signature(&self) -> Signature {
         Signature::build(self.name())
-            .required("path", SyntaxShape::Filepath, "The .onnx or .tflite model file")
+            .required(
+                "path",
+                SyntaxShape::Filepath,
+                "The .onnx or .tflite model file",
+            )
             .input_output_types(vec![(Type::Nothing, Type::record())])
             .category(Category::Database)
     }

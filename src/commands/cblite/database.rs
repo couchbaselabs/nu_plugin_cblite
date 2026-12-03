@@ -3,13 +3,13 @@
 //! This module provides commands for database file operations like checking existence,
 //! copying, and deleting databases.
 
-use std::path::Path;
 use crate::CouchbaseLitePlugin;
-use nu_plugin::{EngineInterface, EvaluatedCall, PluginCommand};
-use nu_protocol::{Category, Example, LabeledError, PipelineData, Signature, SyntaxShape};
 use crate::commands::utils;
 use crate::ops::database_ops::DatabaseOperations;
 use crate::ops::maintenance_ops;
+use nu_plugin::{EngineInterface, EvaluatedCall, PluginCommand};
+use nu_protocol::{Category, Example, LabeledError, PipelineData, Signature, SyntaxShape};
+use std::path::Path;
 
 /// Command to check if a database exists
 pub struct CBLDatabaseExists;
@@ -96,11 +96,14 @@ impl PluginCommand for CBLDatabaseCopy {
             Some(path) => {
                 if !path.exists() {
                     return Ok(PipelineData::Value(
-                        nu_protocol::Value::string(format!("Database parent folder '{}' not found", path.display()), call.head),
+                        nu_protocol::Value::string(
+                            format!("Database parent folder '{}' not found", path.display()),
+                            call.head,
+                        ),
                         None,
                     ));
                 }
-            },
+            }
             None => {
                 return Ok(PipelineData::Value(
                     nu_protocol::Value::string("Database parent folder not found", call.head),
@@ -175,7 +178,11 @@ impl PluginCommand for CblEnvMaintenance {
 
     fn signature(&self) -> Signature {
         Signature::build(self.name())
-            .required("type", SyntaxShape::String, "Maintenance type (compact, reindex, integrity-check, optimize, full-optimize)")
+            .required(
+                "type",
+                SyntaxShape::String,
+                "Maintenance type (compact, reindex, integrity-check, optimize, full-optimize)",
+            )
             .category(Category::Database)
     }
 
@@ -222,7 +229,11 @@ impl PluginCommand for CblEnvMaintenance {
     ) -> Result<PipelineData, LabeledError> {
         let maintenance_type = call.req::<String>(0)?;
         let context = plugin.get_context();
-        let r = maintenance_ops::MaintenanceOperations::perform_maintenance(&context, maintenance_type, call.head);
+        let r = maintenance_ops::MaintenanceOperations::perform_maintenance(
+            &context,
+            maintenance_type,
+            call.head,
+        );
 
         let prompt = context.build_prompt(engine, call.head);
         context.set_context_prompt(engine, call.head, prompt);

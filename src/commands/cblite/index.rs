@@ -1,5 +1,5 @@
-use crate::ops::index_ops;
 use crate::CouchbaseLitePlugin;
+use crate::ops::index_ops;
 use nu_plugin::{EvaluatedCall, PluginCommand};
 use nu_protocol::{Category, Example, LabeledError, PipelineData, Signature, SyntaxShape};
 
@@ -63,7 +63,18 @@ impl PluginCommand for CblIndexCreate {
         let collection = call.get_flag::<String>("collection")?;
 
         let context = plugin.get_context();
-        index_ops::IndexOperations::create_index(&context, index_name, expression, condition, db_name, db_path, encryption_key, scope, collection, call.head)
+        index_ops::IndexOperations::create_index(
+            &context,
+            index_name,
+            expression,
+            condition,
+            db_name,
+            db_path,
+            encryption_key,
+            scope,
+            collection,
+            call.head,
+        )
     }
 }
 
@@ -79,13 +90,46 @@ impl PluginCommand for CblIndexCreateArray {
     fn signature(&self) -> Signature {
         Signature::build(self.name())
             .required("name", SyntaxShape::String, "Index name")
-            .required("path", SyntaxShape::String, "Array path expression (e.g., 'likes' or 'contacts[].phones')")
-            .optional("condition", SyntaxShape::String, "Optional condition field for nested arrays")
-            .named("database", SyntaxShape::String, "Database name (uses context if not provided)", Some('d'))
-            .named("db-path", SyntaxShape::String, "Database path (uses context if not provided)", Some('p'))
-            .named("encryption-key", SyntaxShape::String, "Database encryption key (uses context if not provided)", Some('k'))
-            .named("scope", SyntaxShape::String, "Scope name (uses context if not provided)", Some('s'))
-            .named("collection", SyntaxShape::String, "Collection name (uses context if not provided)", Some('c'))
+            .required(
+                "path",
+                SyntaxShape::String,
+                "Array path expression (e.g., 'likes' or 'contacts[].phones')",
+            )
+            .optional(
+                "condition",
+                SyntaxShape::String,
+                "Optional condition field for nested arrays",
+            )
+            .named(
+                "database",
+                SyntaxShape::String,
+                "Database name (uses context if not provided)",
+                Some('d'),
+            )
+            .named(
+                "db-path",
+                SyntaxShape::String,
+                "Database path (uses context if not provided)",
+                Some('p'),
+            )
+            .named(
+                "encryption-key",
+                SyntaxShape::String,
+                "Database encryption key (uses context if not provided)",
+                Some('k'),
+            )
+            .named(
+                "scope",
+                SyntaxShape::String,
+                "Scope name (uses context if not provided)",
+                Some('s'),
+            )
+            .named(
+                "collection",
+                SyntaxShape::String,
+                "Collection name (uses context if not provided)",
+                Some('c'),
+            )
             .category(Category::Database)
     }
 
@@ -127,7 +171,18 @@ impl PluginCommand for CblIndexCreateArray {
         let collection = call.get_flag::<String>("collection")?;
 
         let context = plugin.get_context();
-        index_ops::IndexOperations::create_array_index(&context, index_name, path, condition, db_name, db_path, encryption_key, scope, collection, call.head)
+        index_ops::IndexOperations::create_array_index(
+            &context,
+            index_name,
+            path,
+            condition,
+            db_name,
+            db_path,
+            encryption_key,
+            scope,
+            collection,
+            call.head,
+        )
     }
 }
 
@@ -142,11 +197,36 @@ impl PluginCommand for CblIndexList {
 
     fn signature(&self) -> Signature {
         Signature::build(self.name())
-            .named("database", SyntaxShape::String, "Database name (uses context if not provided)", Some('d'))
-            .named("db-path", SyntaxShape::String, "Database path (uses context if not provided)", Some('p'))
-            .named("encryption-key", SyntaxShape::String, "Database encryption key (uses context if not provided)", Some('k'))
-            .named("scope", SyntaxShape::String, "Scope name (uses context if not provided)", Some('s'))
-            .named("collection", SyntaxShape::String, "Collection name (uses context if not provided)", Some('c'))
+            .named(
+                "database",
+                SyntaxShape::String,
+                "Database name (uses context if not provided)",
+                Some('d'),
+            )
+            .named(
+                "db-path",
+                SyntaxShape::String,
+                "Database path (uses context if not provided)",
+                Some('p'),
+            )
+            .named(
+                "encryption-key",
+                SyntaxShape::String,
+                "Database encryption key (uses context if not provided)",
+                Some('k'),
+            )
+            .named(
+                "scope",
+                SyntaxShape::String,
+                "Scope name (uses context if not provided)",
+                Some('s'),
+            )
+            .named(
+                "collection",
+                SyntaxShape::String,
+                "Collection name (uses context if not provided)",
+                Some('c'),
+            )
             .category(Category::Database)
     }
 
@@ -177,7 +257,15 @@ impl PluginCommand for CblIndexList {
         let collection = call.get_flag::<String>("collection")?;
 
         let context = plugin.get_context();
-        index_ops::IndexOperations::list_indexes(&context, db_name, db_path, encryption_key, scope, collection, call.head)
+        index_ops::IndexOperations::list_indexes(
+            &context,
+            db_name,
+            db_path,
+            encryption_key,
+            scope,
+            collection,
+            call.head,
+        )
     }
 }
 
@@ -193,11 +281,36 @@ impl PluginCommand for CblIndexGet {
     fn signature(&self) -> Signature {
         Signature::build(self.name())
             .required("name", SyntaxShape::String, "Index name")
-            .named("database", SyntaxShape::String, "Database name (uses context if not provided)", Some('d'))
-            .named("db-path", SyntaxShape::String, "Database path (uses context if not provided)", Some('p'))
-            .named("encryption-key", SyntaxShape::String, "Database encryption key (uses context if not provided)", Some('k'))
-            .named("scope", SyntaxShape::String, "Scope name (uses context if not provided)", Some('s'))
-            .named("collection", SyntaxShape::String, "Collection name (uses context if not provided)", Some('c'))
+            .named(
+                "database",
+                SyntaxShape::String,
+                "Database name (uses context if not provided)",
+                Some('d'),
+            )
+            .named(
+                "db-path",
+                SyntaxShape::String,
+                "Database path (uses context if not provided)",
+                Some('p'),
+            )
+            .named(
+                "encryption-key",
+                SyntaxShape::String,
+                "Database encryption key (uses context if not provided)",
+                Some('k'),
+            )
+            .named(
+                "scope",
+                SyntaxShape::String,
+                "Scope name (uses context if not provided)",
+                Some('s'),
+            )
+            .named(
+                "collection",
+                SyntaxShape::String,
+                "Collection name (uses context if not provided)",
+                Some('c'),
+            )
             .category(Category::Database)
     }
 
@@ -230,7 +343,16 @@ impl PluginCommand for CblIndexGet {
         let collection = call.get_flag::<String>("collection")?;
 
         let context = plugin.get_context();
-        index_ops::IndexOperations::get_index(&context, index_name, db_name, db_path, encryption_key, scope, collection, call.head)
+        index_ops::IndexOperations::get_index(
+            &context,
+            index_name,
+            db_name,
+            db_path,
+            encryption_key,
+            scope,
+            collection,
+            call.head,
+        )
     }
 }
 
@@ -246,11 +368,36 @@ impl PluginCommand for CblIndexDelete {
     fn signature(&self) -> Signature {
         Signature::build(self.name())
             .required("name", SyntaxShape::String, "Index name")
-            .named("database", SyntaxShape::String, "Database name (uses context if not provided)", Some('d'))
-            .named("db-path", SyntaxShape::String, "Database path (uses context if not provided)", Some('p'))
-            .named("encryption-key", SyntaxShape::String, "Database encryption key (uses context if not provided)", Some('k'))
-            .named("scope", SyntaxShape::String, "Scope name (uses context if not provided)", Some('s'))
-            .named("collection", SyntaxShape::String, "Collection name (uses context if not provided)", Some('c'))
+            .named(
+                "database",
+                SyntaxShape::String,
+                "Database name (uses context if not provided)",
+                Some('d'),
+            )
+            .named(
+                "db-path",
+                SyntaxShape::String,
+                "Database path (uses context if not provided)",
+                Some('p'),
+            )
+            .named(
+                "encryption-key",
+                SyntaxShape::String,
+                "Database encryption key (uses context if not provided)",
+                Some('k'),
+            )
+            .named(
+                "scope",
+                SyntaxShape::String,
+                "Scope name (uses context if not provided)",
+                Some('s'),
+            )
+            .named(
+                "collection",
+                SyntaxShape::String,
+                "Collection name (uses context if not provided)",
+                Some('c'),
+            )
             .category(Category::Database)
     }
 
@@ -283,6 +430,15 @@ impl PluginCommand for CblIndexDelete {
         let collection = call.get_flag::<String>("collection")?;
 
         let context = plugin.get_context();
-        index_ops::IndexOperations::delete_index(&context, index_name, db_name, db_path, encryption_key, scope, collection, call.head)
+        index_ops::IndexOperations::delete_index(
+            &context,
+            index_name,
+            db_name,
+            db_path,
+            encryption_key,
+            scope,
+            collection,
+            call.head,
+        )
     }
 }

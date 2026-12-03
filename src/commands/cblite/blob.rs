@@ -3,10 +3,10 @@
 //! This module provides commands for managing binary data (blobs) in Couchbase Lite databases.
 
 use crate::CouchbaseLitePlugin;
+use crate::ops::blob_ops::BlobOperations;
 use nu_plugin::{EngineInterface, EvaluatedCall, PluginCommand};
 use nu_protocol::{Category, LabeledError, PipelineData, Signature, SyntaxShape, Type};
 use std::path::Path;
-use crate::ops::blob_ops::BlobOperations;
 
 /// Command to get blob information
 pub struct CBLBlobInfo;
@@ -22,11 +22,36 @@ impl PluginCommand for CBLBlobInfo {
         Signature::build("cbl blob info")
             .required("document_id", SyntaxShape::String, "Document ID")
             .required("property", SyntaxShape::String, "Blob property name")
-            .named("database", SyntaxShape::String, "Database name (uses context if not provided)", Some('d'))
-            .named("path", SyntaxShape::String, "Database path (uses context if not provided)", Some('p'))
-            .named("encryption-key", SyntaxShape::String, "Database encryption key (uses context if not provided)", Some('k'))
-            .named("scope", SyntaxShape::String, "Scope name (uses context if not provided)", Some('s'))
-            .named("collection", SyntaxShape::String, "Collection name (uses context if not provided)", Some('c'))
+            .named(
+                "database",
+                SyntaxShape::String,
+                "Database name (uses context if not provided)",
+                Some('d'),
+            )
+            .named(
+                "path",
+                SyntaxShape::String,
+                "Database path (uses context if not provided)",
+                Some('p'),
+            )
+            .named(
+                "encryption-key",
+                SyntaxShape::String,
+                "Database encryption key (uses context if not provided)",
+                Some('k'),
+            )
+            .named(
+                "scope",
+                SyntaxShape::String,
+                "Scope name (uses context if not provided)",
+                Some('s'),
+            )
+            .named(
+                "collection",
+                SyntaxShape::String,
+                "Collection name (uses context if not provided)",
+                Some('c'),
+            )
             .category(Category::Custom("couchbase".to_string()))
     }
 
@@ -61,7 +86,7 @@ impl PluginCommand for CBLBlobInfo {
             encryption_key,
             scope,
             collection,
-            call.head
+            call.head,
         )
     }
 }
@@ -82,11 +107,36 @@ impl PluginCommand for CBLCreateBlob {
             .required("property", SyntaxShape::String, "Blob property name")
             .required("file_path", SyntaxShape::String, "Path to file")
             .optional("content_type", SyntaxShape::String, "MIME content type")
-            .named("database", SyntaxShape::String, "Database name (uses context if not provided)", Some('d'))
-            .named("path", SyntaxShape::String, "Database path (uses context if not provided)", Some('p'))
-            .named("encryption-key", SyntaxShape::String, "Database encryption key (uses context if not provided)", Some('k'))
-            .named("scope", SyntaxShape::String, "Scope name (uses context if not provided)", Some('s'))
-            .named("collection", SyntaxShape::String, "Collection name (uses context if not provided)", Some('c'))
+            .named(
+                "database",
+                SyntaxShape::String,
+                "Database name (uses context if not provided)",
+                Some('d'),
+            )
+            .named(
+                "path",
+                SyntaxShape::String,
+                "Database path (uses context if not provided)",
+                Some('p'),
+            )
+            .named(
+                "encryption-key",
+                SyntaxShape::String,
+                "Database encryption key (uses context if not provided)",
+                Some('k'),
+            )
+            .named(
+                "scope",
+                SyntaxShape::String,
+                "Scope name (uses context if not provided)",
+                Some('s'),
+            )
+            .named(
+                "collection",
+                SyntaxShape::String,
+                "Collection name (uses context if not provided)",
+                Some('c'),
+            )
             .category(Category::Custom("couchbase".to_string()))
     }
 
@@ -117,7 +167,7 @@ impl PluginCommand for CBLCreateBlob {
         if !absolute_path.exists() {
             return Err(
                 LabeledError::new(format!("{} does not exist", absolute_path.display()))
-                    .with_label("file not found", call.head)
+                    .with_label("file not found", call.head),
             );
         }
 
@@ -133,7 +183,7 @@ impl PluginCommand for CBLCreateBlob {
             encryption_key,
             scope,
             collection,
-            call.head
+            call.head,
         )
     }
 }
@@ -152,11 +202,36 @@ impl PluginCommand for CBLDeleteBlob {
         Signature::build("cbl blob delete")
             .required("document_id", SyntaxShape::String, "Document ID")
             .required("property", SyntaxShape::String, "Blob property name")
-            .named("database", SyntaxShape::String, "Database name (uses context if not provided)", Some('d'))
-            .named("path", SyntaxShape::String, "Database path (uses context if not provided)", Some('p'))
-            .named("encryption-key", SyntaxShape::String, "Database encryption key (uses context if not provided)", Some('k'))
-            .named("scope", SyntaxShape::String, "Scope name (uses context if not provided)", Some('s'))
-            .named("collection", SyntaxShape::String, "Collection name (uses context if not provided)", Some('c'))
+            .named(
+                "database",
+                SyntaxShape::String,
+                "Database name (uses context if not provided)",
+                Some('d'),
+            )
+            .named(
+                "path",
+                SyntaxShape::String,
+                "Database path (uses context if not provided)",
+                Some('p'),
+            )
+            .named(
+                "encryption-key",
+                SyntaxShape::String,
+                "Database encryption key (uses context if not provided)",
+                Some('k'),
+            )
+            .named(
+                "scope",
+                SyntaxShape::String,
+                "Scope name (uses context if not provided)",
+                Some('s'),
+            )
+            .named(
+                "collection",
+                SyntaxShape::String,
+                "Collection name (uses context if not provided)",
+                Some('c'),
+            )
             .category(Category::Custom("couchbase".to_string()))
     }
 
@@ -191,7 +266,7 @@ impl PluginCommand for CBLDeleteBlob {
             encryption_key,
             scope,
             collection,
-            call.head
+            call.head,
         )
     }
 }
@@ -203,7 +278,9 @@ pub struct CBLBlobSaveStandalone;
 impl PluginCommand for CBLBlobSaveStandalone {
     type Plugin = CouchbaseLitePlugin;
 
-    fn name(&self) -> &'static str { "cbl blob save-standalone" }
+    fn name(&self) -> &'static str {
+        "cbl blob save-standalone"
+    }
 
     fn description(&self) -> &str {
         "Save a blob to the database without attaching it to a document. Returns the blob's digest."
@@ -211,10 +288,19 @@ impl PluginCommand for CBLBlobSaveStandalone {
 
     fn signature(&self) -> Signature {
         Signature::build(self.name())
-            .required("file", SyntaxShape::String, "Path to the file to store as a blob")
+            .required(
+                "file",
+                SyntaxShape::String,
+                "Path to the file to store as a blob",
+            )
             .named("name", SyntaxShape::String, "Database name", Some('d'))
             .named("db-path", SyntaxShape::String, "Database path", Some('p'))
-            .named("encryption-key", SyntaxShape::String, "Database encryption key", Some('k'))
+            .named(
+                "encryption-key",
+                SyntaxShape::String,
+                "Database encryption key",
+                Some('k'),
+            )
             .input_output_types(vec![(Type::Nothing, Type::String)])
             .category(Category::Database)
     }
@@ -232,7 +318,12 @@ impl PluginCommand for CBLBlobSaveStandalone {
         let encryption_key = call.get_flag::<String>("encryption-key")?;
         let context = plugin.get_context();
         BlobOperations::save_standalone_blob_with_params(
-            &context, file_path, db_name, db_path, encryption_key, call.head,
+            &context,
+            file_path,
+            db_name,
+            db_path,
+            encryption_key,
+            call.head,
         )
     }
 }
@@ -242,7 +333,9 @@ pub struct CBLBlobGetStandalone;
 impl PluginCommand for CBLBlobGetStandalone {
     type Plugin = CouchbaseLitePlugin;
 
-    fn name(&self) -> &'static str { "cbl blob get-standalone" }
+    fn name(&self) -> &'static str {
+        "cbl blob get-standalone"
+    }
 
     fn description(&self) -> &str {
         "Retrieve a standalone blob from the database by its SHA-1 digest string."
@@ -250,10 +343,19 @@ impl PluginCommand for CBLBlobGetStandalone {
 
     fn signature(&self) -> Signature {
         Signature::build(self.name())
-            .required("digest", SyntaxShape::String, "SHA-1 digest of the blob (e.g. sha1-abc123...)")
+            .required(
+                "digest",
+                SyntaxShape::String,
+                "SHA-1 digest of the blob (e.g. sha1-abc123...)",
+            )
             .named("name", SyntaxShape::String, "Database name", Some('d'))
             .named("db-path", SyntaxShape::String, "Database path", Some('p'))
-            .named("encryption-key", SyntaxShape::String, "Database encryption key", Some('k'))
+            .named(
+                "encryption-key",
+                SyntaxShape::String,
+                "Database encryption key",
+                Some('k'),
+            )
             .input_output_types(vec![(Type::Nothing, Type::Any)])
             .category(Category::Database)
     }
@@ -271,7 +373,12 @@ impl PluginCommand for CBLBlobGetStandalone {
         let encryption_key = call.get_flag::<String>("encryption-key")?;
         let context = plugin.get_context();
         BlobOperations::get_standalone_blob_with_params(
-            &context, digest, db_name, db_path, encryption_key, call.head,
+            &context,
+            digest,
+            db_name,
+            db_path,
+            encryption_key,
+            call.head,
         )
     }
 }
@@ -281,7 +388,9 @@ pub struct CBLBlobDeleteStandalone;
 impl PluginCommand for CBLBlobDeleteStandalone {
     type Plugin = CouchbaseLitePlugin;
 
-    fn name(&self) -> &'static str { "cbl blob delete-standalone" }
+    fn name(&self) -> &'static str {
+        "cbl blob delete-standalone"
+    }
 
     fn description(&self) -> &str {
         "Delete a standalone blob from the database by compacting and verifying removal. \
@@ -290,10 +399,19 @@ impl PluginCommand for CBLBlobDeleteStandalone {
 
     fn signature(&self) -> Signature {
         Signature::build(self.name())
-            .required("digest", SyntaxShape::String, "SHA-1 digest of the blob to delete")
+            .required(
+                "digest",
+                SyntaxShape::String,
+                "SHA-1 digest of the blob to delete",
+            )
             .named("name", SyntaxShape::String, "Database name", Some('d'))
             .named("db-path", SyntaxShape::String, "Database path", Some('p'))
-            .named("encryption-key", SyntaxShape::String, "Database encryption key", Some('k'))
+            .named(
+                "encryption-key",
+                SyntaxShape::String,
+                "Database encryption key",
+                Some('k'),
+            )
             .input_output_types(vec![(Type::Nothing, Type::String)])
             .category(Category::Database)
     }
@@ -311,7 +429,12 @@ impl PluginCommand for CBLBlobDeleteStandalone {
         let encryption_key = call.get_flag::<String>("encryption-key")?;
         let context = plugin.get_context();
         BlobOperations::delete_standalone_blob_with_params(
-            &context, digest, db_name, db_path, encryption_key, call.head,
+            &context,
+            digest,
+            db_name,
+            db_path,
+            encryption_key,
+            call.head,
         )
     }
 }

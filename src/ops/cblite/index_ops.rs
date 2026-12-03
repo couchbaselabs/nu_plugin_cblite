@@ -1,6 +1,3 @@
-
-
-
 use couchbase_lite::index::{ArrayIndexConfiguration, ValueIndexConfiguration};
 use nu_protocol::{LabeledError, PipelineData, Span};
 
@@ -26,32 +23,57 @@ impl IndexOperations {
         collection: Option<String>,
         span: Span,
     ) -> Result<PipelineData, LabeledError> {
-        let database = DatabaseConnection::open_database(&IndexOperations, context, db_name, db_path, encryption_key, span)?;
-        let (scope_name, collection_name) = Self::get_database_scope_collection_names(context, scope, collection)?;
+        let database = DatabaseConnection::open_database(
+            &IndexOperations,
+            context,
+            db_name,
+            db_path,
+            encryption_key,
+            span,
+        )?;
+        let (scope_name, collection_name) =
+            Self::get_database_scope_collection_names(context, scope, collection)?;
 
-        let scope = database.scope(scope_name)
-            .map_err(|e| LabeledError::new("Failed to get scope")
-                .with_label(format!("Scope error: {}", e), span))?
-            .ok_or_else(|| LabeledError::new("Scope not found")
-                .with_label("Scope does not exist in database", span))?;
+        let scope = database
+            .scope(scope_name)
+            .map_err(|e| {
+                LabeledError::new("Failed to get scope")
+                    .with_label(format!("Scope error: {}", e), span)
+            })?
+            .ok_or_else(|| {
+                LabeledError::new("Scope not found")
+                    .with_label("Scope does not exist in database", span)
+            })?;
 
-        let collection = scope.collection(collection_name)
-            .map_err(|e| LabeledError::new("Failed to get collection")
-                .with_label(format!("Collection error: {}", e), span))?;
+        let collection = scope.collection(collection_name).map_err(|e| {
+            LabeledError::new("Failed to get collection")
+                .with_label(format!("Collection error: {}", e), span)
+        })?;
 
         // Create the index configuration
         let index_config = if let Some(cond) = condition {
             // Partial index with WHERE condition
-            ValueIndexConfiguration::new(couchbase_lite::QueryLanguage::JSON, &expression, Some(&cond))
+            ValueIndexConfiguration::new(
+                couchbase_lite::QueryLanguage::JSON,
+                &expression,
+                Some(&cond),
+            )
         } else {
             // Simple index
             ValueIndexConfiguration::new(couchbase_lite::QueryLanguage::JSON, &expression, None)
         };
 
         // Create the index
-        collection.ok_or_else(|| LabeledError::new("Collection not found").with_label("Collection does not exist in scope", span))?.create_index(&index_name, &index_config)
-            .map_err(|e| LabeledError::new("Failed to create index")
-                .with_label(format!("Index creation error: {}", e), span))?;
+        collection
+            .ok_or_else(|| {
+                LabeledError::new("Collection not found")
+                    .with_label("Collection does not exist in scope", span)
+            })?
+            .create_index(&index_name, &index_config)
+            .map_err(|e| {
+                LabeledError::new("Failed to create index")
+                    .with_label(format!("Index creation error: {}", e), span)
+            })?;
 
         Ok(SuccessFormatter::with_name("Index", &index_name, span))
     }
@@ -69,18 +91,32 @@ impl IndexOperations {
         collection: Option<String>,
         span: Span,
     ) -> Result<PipelineData, LabeledError> {
-        let database = DatabaseConnection::open_database(&IndexOperations, context, db_name, db_path, encryption_key, span)?;
-        let (scope_name, collection_name) = Self::get_database_scope_collection_names(context, scope, collection)?;
+        let database = DatabaseConnection::open_database(
+            &IndexOperations,
+            context,
+            db_name,
+            db_path,
+            encryption_key,
+            span,
+        )?;
+        let (scope_name, collection_name) =
+            Self::get_database_scope_collection_names(context, scope, collection)?;
 
-        let scope = database.scope(scope_name)
-            .map_err(|e| LabeledError::new("Failed to get scope")
-                .with_label(format!("Scope error: {}", e), span))?
-            .ok_or_else(|| LabeledError::new("Scope not found")
-                .with_label("Scope does not exist in database", span))?;
+        let scope = database
+            .scope(scope_name)
+            .map_err(|e| {
+                LabeledError::new("Failed to get scope")
+                    .with_label(format!("Scope error: {}", e), span)
+            })?
+            .ok_or_else(|| {
+                LabeledError::new("Scope not found")
+                    .with_label("Scope does not exist in database", span)
+            })?;
 
-        let collection = scope.collection(collection_name)
-            .map_err(|e| LabeledError::new("Failed to get collection")
-                .with_label(format!("Collection error: {}", e), span))?;
+        let collection = scope.collection(collection_name).map_err(|e| {
+            LabeledError::new("Failed to get collection")
+                .with_label(format!("Collection error: {}", e), span)
+        })?;
 
         // Create the array index configuration
         let index_config_result = if let Some(cond) = condition {
@@ -89,15 +125,28 @@ impl IndexOperations {
             ArrayIndexConfiguration::new(couchbase_lite::QueryLanguage::N1QL, &path, "")
         };
 
-        let index_config = index_config_result.map_err(|e| LabeledError::new("Failed to create array index configuration")
-            .with_label(format!("Configuration error: {}", e), span))?;
+        let index_config = index_config_result.map_err(|e| {
+            LabeledError::new("Failed to create array index configuration")
+                .with_label(format!("Configuration error: {}", e), span)
+        })?;
 
         // Create the array index
-        collection.ok_or_else(|| LabeledError::new("Collection not found").with_label("Collection does not exist in scope", span))?.create_array_index(&index_name, &index_config)
-            .map_err(|e| LabeledError::new("Failed to create array index")
-                .with_label(format!("Array index creation error: {}", e), span))?;
+        collection
+            .ok_or_else(|| {
+                LabeledError::new("Collection not found")
+                    .with_label("Collection does not exist in scope", span)
+            })?
+            .create_array_index(&index_name, &index_config)
+            .map_err(|e| {
+                LabeledError::new("Failed to create array index")
+                    .with_label(format!("Array index creation error: {}", e), span)
+            })?;
 
-        Ok(SuccessFormatter::with_name("Array index", &index_name, span))
+        Ok(SuccessFormatter::with_name(
+            "Array index",
+            &index_name,
+            span,
+        ))
     }
 
     /// List all indexes in the current collection
@@ -110,23 +159,44 @@ impl IndexOperations {
         collection: Option<String>,
         span: Span,
     ) -> Result<PipelineData, LabeledError> {
-        let database = DatabaseConnection::open_database(&IndexOperations, context, db_name, db_path, encryption_key, span)?;
-        let (scope_name, collection_name) = Self::get_database_scope_collection_names(context, scope, collection)?;
+        let database = DatabaseConnection::open_database(
+            &IndexOperations,
+            context,
+            db_name,
+            db_path,
+            encryption_key,
+            span,
+        )?;
+        let (scope_name, collection_name) =
+            Self::get_database_scope_collection_names(context, scope, collection)?;
 
-        let scope = database.scope(scope_name)
-            .map_err(|e| LabeledError::new("Failed to get scope")
-                .with_label(format!("Scope error: {}", e), span))?
-            .ok_or_else(|| LabeledError::new("Scope not found")
-                .with_label("Scope does not exist in database", span))?;
+        let scope = database
+            .scope(scope_name)
+            .map_err(|e| {
+                LabeledError::new("Failed to get scope")
+                    .with_label(format!("Scope error: {}", e), span)
+            })?
+            .ok_or_else(|| {
+                LabeledError::new("Scope not found")
+                    .with_label("Scope does not exist in database", span)
+            })?;
 
-        let collection = scope.collection(collection_name)
-            .map_err(|e| LabeledError::new("Failed to get collection")
-                .with_label(format!("Collection error: {}", e), span))?;
+        let collection = scope.collection(collection_name).map_err(|e| {
+            LabeledError::new("Failed to get collection")
+                .with_label(format!("Collection error: {}", e), span)
+        })?;
 
         // Get index names
-        let index_names = collection.ok_or_else(|| LabeledError::new("Collection not found").with_label("Collection does not exist in scope", span))?.get_index_names()
-            .map_err(|e| LabeledError::new("Failed to get index names")
-                .with_label(format!("Index listing error: {}", e), span))?;
+        let index_names = collection
+            .ok_or_else(|| {
+                LabeledError::new("Collection not found")
+                    .with_label("Collection does not exist in scope", span)
+            })?
+            .get_index_names()
+            .map_err(|e| {
+                LabeledError::new("Failed to get index names")
+                    .with_label(format!("Index listing error: {}", e), span)
+            })?;
 
         if index_names.count() == 0 {
             return Ok(SuccessFormatter::simple("No indexes found", span));
@@ -136,13 +206,18 @@ impl IndexOperations {
         let mut records = Vec::new();
         for name_value in &index_names {
             let name = name_value.as_string().unwrap_or("unknown");
-            let record: Vec<(String, nu_protocol::Value)> = vec![
-                ("name".to_string(), nu_protocol::Value::string(name, span)),
-            ];
-            records.push(nu_protocol::Value::record(nu_protocol::Record::from_iter(record), span));
+            let record: Vec<(String, nu_protocol::Value)> =
+                vec![("name".to_string(), nu_protocol::Value::string(name, span))];
+            records.push(nu_protocol::Value::record(
+                nu_protocol::Record::from_iter(record),
+                span,
+            ));
         }
 
-        Ok(PipelineData::Value(nu_protocol::Value::list(records, span), None))
+        Ok(PipelineData::Value(
+            nu_protocol::Value::list(records, span),
+            None,
+        ))
     }
 
     /// Get information about a specific index
@@ -156,28 +231,55 @@ impl IndexOperations {
         collection: Option<String>,
         span: Span,
     ) -> Result<PipelineData, LabeledError> {
-        let database = DatabaseConnection::open_database(&IndexOperations, context, db_name, db_path, encryption_key, span)?;
-        let (scope_name, collection_name) = Self::get_database_scope_collection_names(context, scope, collection)?;
+        let database = DatabaseConnection::open_database(
+            &IndexOperations,
+            context,
+            db_name,
+            db_path,
+            encryption_key,
+            span,
+        )?;
+        let (scope_name, collection_name) =
+            Self::get_database_scope_collection_names(context, scope, collection)?;
 
-        let scope = database.scope(scope_name)
-            .map_err(|e| LabeledError::new("Failed to get scope")
-                .with_label(format!("Scope error: {}", e), span))?
-            .ok_or_else(|| LabeledError::new("Scope not found")
-                .with_label("Scope does not exist in database", span))?;
+        let scope = database
+            .scope(scope_name)
+            .map_err(|e| {
+                LabeledError::new("Failed to get scope")
+                    .with_label(format!("Scope error: {}", e), span)
+            })?
+            .ok_or_else(|| {
+                LabeledError::new("Scope not found")
+                    .with_label("Scope does not exist in database", span)
+            })?;
 
-        let collection = scope.collection(collection_name)
-            .map_err(|e| LabeledError::new("Failed to get collection")
-                .with_label(format!("Collection error: {}", e), span))?;
+        let collection = scope.collection(collection_name).map_err(|e| {
+            LabeledError::new("Failed to get collection")
+                .with_label(format!("Collection error: {}", e), span)
+        })?;
 
         // Get the index
-        let index = collection.ok_or_else(|| LabeledError::new("Collection not found").with_label("Collection does not exist in scope", span))?.get_index(&index_name)
-            .map_err(|e| LabeledError::new("Failed to get index")
-                .with_label(format!("Index not found: {}", e), span))?;
+        let index = collection
+            .ok_or_else(|| {
+                LabeledError::new("Collection not found")
+                    .with_label("Collection does not exist in scope", span)
+            })?
+            .get_index(&index_name)
+            .map_err(|e| {
+                LabeledError::new("Failed to get index")
+                    .with_label(format!("Index not found: {}", e), span)
+            })?;
 
         // Create record with index information
         let record: Vec<(String, nu_protocol::Value)> = vec![
-            ("name".to_string(), nu_protocol::Value::string(index.name(), span)),
-            ("collection".to_string(), nu_protocol::Value::string(index.collection().full_name(), span)),
+            (
+                "name".to_string(),
+                nu_protocol::Value::string(index.name(), span),
+            ),
+            (
+                "collection".to_string(),
+                nu_protocol::Value::string(index.collection().full_name(), span),
+            ),
         ];
 
         Ok(PipelineData::Value(
@@ -197,23 +299,44 @@ impl IndexOperations {
         collection: Option<String>,
         span: Span,
     ) -> Result<PipelineData, LabeledError> {
-        let database = DatabaseConnection::open_database(&IndexOperations, context, db_name, db_path, encryption_key, span)?;
-        let (scope_name, collection_name) = Self::get_database_scope_collection_names(context, scope, collection)?;
+        let database = DatabaseConnection::open_database(
+            &IndexOperations,
+            context,
+            db_name,
+            db_path,
+            encryption_key,
+            span,
+        )?;
+        let (scope_name, collection_name) =
+            Self::get_database_scope_collection_names(context, scope, collection)?;
 
-        let scope = database.scope(scope_name)
-            .map_err(|e| LabeledError::new("Failed to get scope")
-                .with_label(format!("Scope error: {}", e), span))?
-            .ok_or_else(|| LabeledError::new("Scope not found")
-                .with_label("Scope does not exist in database", span))?;
+        let scope = database
+            .scope(scope_name)
+            .map_err(|e| {
+                LabeledError::new("Failed to get scope")
+                    .with_label(format!("Scope error: {}", e), span)
+            })?
+            .ok_or_else(|| {
+                LabeledError::new("Scope not found")
+                    .with_label("Scope does not exist in database", span)
+            })?;
 
-        let collection = scope.collection(collection_name)
-            .map_err(|e| LabeledError::new("Failed to get collection")
-                .with_label(format!("Collection error: {}", e), span))?;
+        let collection = scope.collection(collection_name).map_err(|e| {
+            LabeledError::new("Failed to get collection")
+                .with_label(format!("Collection error: {}", e), span)
+        })?;
 
         // Delete the index
-        collection.ok_or_else(|| LabeledError::new("Collection not found").with_label("Collection does not exist in scope", span))?.delete_index(&index_name)
-            .map_err(|e| LabeledError::new("Failed to delete index")
-                .with_label(format!("Index deletion error: {}", e), span))?;
+        collection
+            .ok_or_else(|| {
+                LabeledError::new("Collection not found")
+                    .with_label("Collection does not exist in scope", span)
+            })?
+            .delete_index(&index_name)
+            .map_err(|e| {
+                LabeledError::new("Failed to delete index")
+                    .with_label(format!("Index deletion error: {}", e), span)
+            })?;
 
         Ok(SuccessFormatter::with_name("Index", &index_name, span))
     }
@@ -225,12 +348,19 @@ impl IndexOperations {
         }
 
         if name.len() > 255 {
-            return Err(LabeledError::new("Index name too long (max 255 characters)"));
+            return Err(LabeledError::new(
+                "Index name too long (max 255 characters)",
+            ));
         }
 
         // Check for valid characters (alphanumeric, underscore, hyphen)
-        if !name.chars().all(|c| c.is_alphanumeric() || c == '_' || c == '-') {
-            return Err(LabeledError::new("Index name can only contain alphanumeric characters, underscores, and hyphens"));
+        if !name
+            .chars()
+            .all(|c| c.is_alphanumeric() || c == '_' || c == '-')
+        {
+            return Err(LabeledError::new(
+                "Index name can only contain alphanumeric characters, underscores, and hyphens",
+            ));
         }
 
         Ok(())
@@ -248,7 +378,10 @@ impl IndexOperations {
 
         for pattern in &dangerous_patterns {
             if upper_expr.contains(pattern) {
-                return Err(LabeledError::new(format!("Index expression cannot contain '{}' operations", pattern)));
+                return Err(LabeledError::new(format!(
+                    "Index expression cannot contain '{}' operations",
+                    pattern
+                )));
             }
         }
 
@@ -262,8 +395,10 @@ impl IndexOperations {
         collection: Option<String>,
     ) -> Result<(String, String), LabeledError> {
         let (context_scope, context_collection) = Self::get_scope_collection_from_context(context)?;
-        let scope_name = scope.unwrap_or_else(|| context_scope.unwrap_or_else(|| "_default".to_string()));
-        let collection_name = collection.unwrap_or_else(|| context_collection.unwrap_or_else(|| "_default".to_string()));
+        let scope_name =
+            scope.unwrap_or_else(|| context_scope.unwrap_or_else(|| "_default".to_string()));
+        let collection_name = collection
+            .unwrap_or_else(|| context_collection.unwrap_or_else(|| "_default".to_string()));
         Ok((scope_name, collection_name))
     }
 
@@ -276,7 +411,9 @@ impl IndexOperations {
     }
 
     /// Get scope and collection names from context, returning Option values
-    fn get_scope_collection_from_context(context: &CblContext) -> Result<(Option<String>, Option<String>), LabeledError> {
+    fn get_scope_collection_from_context(
+        context: &CblContext,
+    ) -> Result<(Option<String>, Option<String>), LabeledError> {
         let (scope_name, collection_name) = {
             if let Some(active_db_name) = &context.get_active() {
                 if let Some(db_info) = context.get_registered_databases().get(active_db_name) {
@@ -292,8 +429,6 @@ impl IndexOperations {
         };
         Ok((scope_name, collection_name))
     }
-
-
 }
 
 #[cfg(test)]

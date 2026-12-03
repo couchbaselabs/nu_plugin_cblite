@@ -20,14 +20,18 @@ impl CollectionOperations {
         span: Span,
     ) -> Result<PipelineData, LabeledError> {
         // Get active database
-        let database = context.get_active_database()
-            .ok_or_else(|| LabeledError::new("No active database")
-                .with_label("Use 'cbl-cbm use <name>' to select a database", span))?;
+        let database = context.get_active_database().ok_or_else(|| {
+            LabeledError::new("No active database")
+                .with_label("Use 'cbl-cbm use <name>' to select a database", span)
+        })?;
 
         // Create the collection in the scope
-        database.create_collection(collection_name.clone(), scope_name.clone())
-            .map_err(|e| LabeledError::new("Failed to create collection")
-                .with_label(format!("Collection creation error: {}", e), span))?;
+        database
+            .create_collection(collection_name.clone(), scope_name.clone())
+            .map_err(|e| {
+                LabeledError::new("Failed to create collection")
+                    .with_label(format!("Collection creation error: {}", e), span)
+            })?;
 
         Ok(SuccessFormatter::with_details(
             "Collection",
@@ -44,14 +48,18 @@ impl CollectionOperations {
         span: Span,
     ) -> Result<PipelineData, LabeledError> {
         // Get active database
-        let database = context.get_active_database()
-            .ok_or_else(|| LabeledError::new("No active database")
-                .with_label("Use 'cbl-cbm use <name>' to select a database", span))?;
+        let database = context.get_active_database().ok_or_else(|| {
+            LabeledError::new("No active database")
+                .with_label("Use 'cbl-cbm use <name>' to select a database", span)
+        })?;
 
         // Delete the collection from the scope
-        database.delete_collection(collection_name.clone(), scope_name.clone())
-            .map_err(|e| LabeledError::new("Failed to delete collection")
-                .with_label(format!("Collection deletion error: {}", e), span))?;
+        database
+            .delete_collection(collection_name.clone(), scope_name.clone())
+            .map_err(|e| {
+                LabeledError::new("Failed to delete collection")
+                    .with_label(format!("Collection deletion error: {}", e), span)
+            })?;
 
         Ok(SuccessFormatter::with_details(
             "Collection",
@@ -66,9 +74,10 @@ impl CollectionOperations {
         span: Span,
     ) -> Result<PipelineData, LabeledError> {
         // Get active database and scope
-        let database = context.get_active_database()
-            .ok_or_else(|| LabeledError::new("No active database")
-                .with_label("Use 'cbl-cbm use <name>' to select a database", span))?;
+        let database = context.get_active_database().ok_or_else(|| {
+            LabeledError::new("No active database")
+                .with_label("Use 'cbl-cbm use <name>' to select a database", span)
+        })?;
 
         // Get current scope from context
         let scope_name = {
@@ -83,21 +92,27 @@ impl CollectionOperations {
             }
         };
 
-        let scope_name = scope_name.ok_or_else(|| LabeledError::new("No active scope")
-            .with_label("Use 'cbl-cbm scope <name>' to set a scope", span))?;
+        let scope_name = scope_name.ok_or_else(|| {
+            LabeledError::new("No active scope")
+                .with_label("Use 'cbl-cbm scope <name>' to set a scope", span)
+        })?;
 
         // Get scope and list collections
-        let scope_opt = database.scope(scope_name.clone())
-            .map_err(|e| LabeledError::new("Failed to get scope")
-                .with_label(format!("Scope error: {}", e), span))?;
+        let scope_opt = database.scope(scope_name.clone()).map_err(|e| {
+            LabeledError::new("Failed to get scope").with_label(format!("Scope error: {}", e), span)
+        })?;
 
         let scope = scope_opt.unwrap();
-        let collections = scope.collection_names()
-            .map_err(|e| LabeledError::new("Failed to get collections")
-                .with_label(format!("Collection listing error: {}", e), span))?;
+        let collections = scope.collection_names().map_err(|e| {
+            LabeledError::new("Failed to get collections")
+                .with_label(format!("Collection listing error: {}", e), span)
+        })?;
 
         if collections.len() == 0 {
-            return Ok(SuccessFormatter::simple("No collections found in current scope", span));
+            return Ok(SuccessFormatter::simple(
+                "No collections found in current scope",
+                span,
+            ));
         }
 
         // Convert to Nushell values
@@ -106,9 +121,15 @@ impl CollectionOperations {
             let name = name_value.as_str();
             let record: Vec<(String, nu_protocol::Value)> = vec![
                 ("name".to_string(), nu_protocol::Value::string(name, span)),
-                ("scope".to_string(), nu_protocol::Value::string(scope_name.clone(), span)),
+                (
+                    "scope".to_string(),
+                    nu_protocol::Value::string(scope_name.clone(), span),
+                ),
             ];
-            records.push(nu_protocol::Value::record(nu_protocol::Record::from_iter(record), span));
+            records.push(nu_protocol::Value::record(
+                nu_protocol::Record::from_iter(record),
+                span,
+            ));
         }
 
         Ok(nu_protocol::PipelineData::Value(
@@ -124,24 +145,31 @@ impl CollectionOperations {
         collection_name: &str,
         span: Span,
     ) -> Result<PipelineData, LabeledError> {
-        let database = context.get_active_database()
-            .ok_or_else(|| LabeledError::new("No active database")
-                .with_label("Use 'cbl-cbm use <name>' to select a database", span))?;
+        let database = context.get_active_database().ok_or_else(|| {
+            LabeledError::new("No active database")
+                .with_label("Use 'cbl-cbm use <name>' to select a database", span)
+        })?;
 
-        let scope_opt = database.scope(scope_name.to_string())
-            .map_err(|e| LabeledError::new("Failed to get scope")
-                .with_label(format!("Scope error: {}", e), span))?;
+        let scope_opt = database.scope(scope_name.to_string()).map_err(|e| {
+            LabeledError::new("Failed to get scope").with_label(format!("Scope error: {}", e), span)
+        })?;
 
         let scope = scope_opt.unwrap();
 
         // Try to get the collection - this will fail if it doesn't exist
-        let collection  = scope.collection(collection_name.to_string())
-            .map_err(|e| LabeledError::new("Collection not found")
-                .with_label(format!("Collection '{}' does not exist in scope '{}': {}", collection_name, scope_name, e), span));
+        let collection = scope.collection(collection_name.to_string()).map_err(|e| {
+            LabeledError::new("Collection not found").with_label(
+                format!(
+                    "Collection '{}' does not exist in scope '{}': {}",
+                    collection_name, scope_name, e
+                ),
+                span,
+            )
+        });
 
         match collection {
             Ok(_) => Ok(PipelineData::Value(Value::bool(true, span), None)),
-            Err(_) => Ok(PipelineData::Value(Value::bool(false, span), None))
+            Err(_) => Ok(PipelineData::Value(Value::bool(false, span), None)),
         }
     }
 }
@@ -164,7 +192,7 @@ mod tests {
             Arc::new(Mutex::new(None)),
             Arc::new(Mutex::new(false)),
             None,
-            None
+            None,
         );
 
         let result = CollectionOperations::create_collection(

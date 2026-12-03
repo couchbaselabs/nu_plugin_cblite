@@ -86,7 +86,10 @@ impl ListenerSecurityOptions {
             );
         }
         if self.tls_key_password.is_some() && self.tls_key.is_none() {
-            return bad("--tls-key-password needs --tls-key", "no private key was given");
+            return bad(
+                "--tls-key-password needs --tls-key",
+                "no private key was given",
+            );
         }
         if !self.tls && (self.tls_cn.is_some() || self.tls_cert_out.is_some()) {
             return bad(
@@ -136,7 +139,12 @@ impl ListenerSecurityOptions {
             }
             Some(identity)
         } else if let (Some(cert), Some(key)) = (&self.tls_cert, &self.tls_key) {
-            Some(load_identity(cert, key, self.tls_key_password.as_deref(), span)?)
+            Some(load_identity(
+                cert,
+                key,
+                self.tls_key_password.as_deref(),
+                span,
+            )?)
         } else {
             None
         };
@@ -292,23 +300,91 @@ mod tests {
     #[test]
     fn combinations_that_make_no_sense_are_rejected() {
         let some = |s: &str| Some(s.to_string());
-        assert!(rejected(ListenerSecurityOptions { tls: true, tls_cert: some("c"), tls_key: some("k"), ..options() }).contains("can't be combined"));
-        assert!(rejected(ListenerSecurityOptions { tls_cert: some("c"), ..options() }).contains("go together"));
-        assert!(rejected(ListenerSecurityOptions { tls_key: some("k"), ..options() }).contains("go together"));
-        assert!(rejected(ListenerSecurityOptions { tls_cn: some("x"), ..options() }).contains("--tls-cn"));
-        assert!(rejected(ListenerSecurityOptions { username: some("u"), ..options() }).contains("--username"));
-        assert!(rejected(ListenerSecurityOptions { password: some("p"), ..options() }).contains("--username"));
-        assert!(rejected(ListenerSecurityOptions { client_ca: some("ca"), ..options() }).contains("needs TLS"));
-        assert!(rejected(ListenerSecurityOptions { tls: true, client_ca: some("ca"), username: some("u"), password: some("p"), ..options() }).contains("can't be combined"));
+        assert!(
+            rejected(ListenerSecurityOptions {
+                tls: true,
+                tls_cert: some("c"),
+                tls_key: some("k"),
+                ..options()
+            })
+            .contains("can't be combined")
+        );
+        assert!(
+            rejected(ListenerSecurityOptions {
+                tls_cert: some("c"),
+                ..options()
+            })
+            .contains("go together")
+        );
+        assert!(
+            rejected(ListenerSecurityOptions {
+                tls_key: some("k"),
+                ..options()
+            })
+            .contains("go together")
+        );
+        assert!(
+            rejected(ListenerSecurityOptions {
+                tls_cn: some("x"),
+                ..options()
+            })
+            .contains("--tls-cn")
+        );
+        assert!(
+            rejected(ListenerSecurityOptions {
+                username: some("u"),
+                ..options()
+            })
+            .contains("--username")
+        );
+        assert!(
+            rejected(ListenerSecurityOptions {
+                password: some("p"),
+                ..options()
+            })
+            .contains("--username")
+        );
+        assert!(
+            rejected(ListenerSecurityOptions {
+                client_ca: some("ca"),
+                ..options()
+            })
+            .contains("needs TLS")
+        );
+        assert!(
+            rejected(ListenerSecurityOptions {
+                tls: true,
+                client_ca: some("ca"),
+                username: some("u"),
+                password: some("p"),
+                ..options()
+            })
+            .contains("can't be combined")
+        );
     }
 
     #[test]
     fn warnings_name_the_weak_spots() {
-        let secure = ListenerSecurity { identity: None, authenticator: None, tls: true, authentication: Authentication::Password };
+        let secure = ListenerSecurity {
+            identity: None,
+            authenticator: None,
+            tls: true,
+            authentication: Authentication::Password,
+        };
         assert!(secure.warnings().is_empty());
-        let plain_password = ListenerSecurity { identity: None, authenticator: None, tls: false, authentication: Authentication::Password };
+        let plain_password = ListenerSecurity {
+            identity: None,
+            authenticator: None,
+            tls: false,
+            authentication: Authentication::Password,
+        };
         assert!(plain_password.warnings()[0].contains("clear text"));
-        let no_auth = ListenerSecurity { identity: None, authenticator: None, tls: true, authentication: Authentication::None };
+        let no_auth = ListenerSecurity {
+            identity: None,
+            authenticator: None,
+            tls: true,
+            authentication: Authentication::None,
+        };
         assert!(no_auth.warnings()[0].contains("no authentication"));
         assert_eq!(secure.summary(), "wss (TLS), authentication: password");
     }
@@ -344,7 +420,10 @@ mod tests {
         assert!(pem.contains("BEGIN CERTIFICATE"), "{pem}");
         // The file is a certificate a client can load, for the same identity
         let loaded = Cert::from_data(pem.as_bytes()).unwrap();
-        assert_eq!(loaded.subject_name_component("CN").as_deref(), Some("peer.test"));
+        assert_eq!(
+            loaded.subject_name_component("CN").as_deref(),
+            Some("peer.test")
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -352,10 +431,14 @@ mod tests {
     fn missing_files_are_reported_with_their_path() {
         let err = format!(
             "{:?}",
-            ListenerSecurityOptions { client_ca: Some("no-such-ca.pem".into()), tls: true, ..options() }
-                .build(span())
-                .err()
-                .expect("a missing CA file is an error")
+            ListenerSecurityOptions {
+                client_ca: Some("no-such-ca.pem".into()),
+                tls: true,
+                ..options()
+            }
+            .build(span())
+            .err()
+            .expect("a missing CA file is an error")
         );
         assert!(err.contains("no-such-ca.pem"), "{err}");
         assert!(load_identity("no-cert.pem", "no-key.pem", None, span()).is_err());

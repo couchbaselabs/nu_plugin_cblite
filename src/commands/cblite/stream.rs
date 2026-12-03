@@ -1,12 +1,13 @@
 use crate::CouchbaseLitePlugin;
 use nu_plugin::{EngineInterface, EvaluatedCall, PluginCommand};
-use nu_protocol::{Category, LabeledError, PipelineData, Signature, Spanned, SyntaxShape, Type, Value};
+use nu_protocol::{
+    Category, LabeledError, PipelineData, Signature, Spanned, SyntaxShape, Type, Value,
+};
 use std::fs::File;
 use std::io::{BufReader, Read};
 
 use std::thread;
 use std::time::Duration;
-
 
 pub struct StreamChars;
 
@@ -20,7 +21,6 @@ impl PluginCommand for StreamChars {
     fn description(&self) -> &str {
         "stream-chars"
     }
-
 
     fn signature(&self) -> Signature {
         Signature::build(self.name())
@@ -54,14 +54,13 @@ impl PluginCommand for StreamChars {
 
         let mut reader = BufReader::new(file);
         let mut buffer = Vec::new();
-        reader.read_to_end(&mut buffer).map_err(|e| {
-            LabeledError::new(format!("Failed to read file: {}", e))
-        })?;
+        reader
+            .read_to_end(&mut buffer)
+            .map_err(|e| LabeledError::new(format!("Failed to read file: {}", e)))?;
 
         // Convert to string
-        let content = String::from_utf8(buffer).map_err(|e| {
-            LabeledError::new(format!("File contains invalid UTF-8: {}", e))
-        })?;
+        let content = String::from_utf8(buffer)
+            .map_err(|e| LabeledError::new(format!("File contains invalid UTF-8: {}", e)))?;
 
         eprintln!("╭─ Streaming: {}", path.item);
         eprintln!("│ Press Ctrl+C to cancel");
@@ -74,7 +73,11 @@ impl PluginCommand for StreamChars {
         for (i, ch) in content.chars().enumerate() {
             // Check for cancellation
             if engine.signals().interrupted() {
-                eprintln!("\n[Interrupted at character {}/{}]", i + 1, content.chars().count());
+                eprintln!(
+                    "\n[Interrupted at character {}/{}]",
+                    i + 1,
+                    content.chars().count()
+                );
                 break;
             }
 
@@ -91,10 +94,7 @@ impl PluginCommand for StreamChars {
         eprintln!("\n[Stream complete]");
 
         // Return as a list
-        Ok(PipelineData::Value(
-            Value::list(char_values, span),
-            None,
-        ))
+        Ok(PipelineData::Value(Value::list(char_values, span), None))
     }
 }
 
@@ -108,8 +108,7 @@ impl PluginCommand for PauseStream {
     }
 
     fn signature(&self) -> Signature {
-        Signature::build("pause-stream")
-            .category(Category::Custom("couchbase".to_string()))
+        Signature::build("pause-stream").category(Category::Custom("couchbase".to_string()))
     }
 
     fn description(&self) -> &str {
@@ -145,8 +144,7 @@ impl PluginCommand for ResumeStream {
     }
 
     fn signature(&self) -> Signature {
-        Signature::build("resume-stream")
-            .category(Category::Custom("couchbase".to_string()))
+        Signature::build("resume-stream").category(Category::Custom("couchbase".to_string()))
     }
 
     fn description(&self) -> &str {

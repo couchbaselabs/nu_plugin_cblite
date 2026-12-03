@@ -31,7 +31,7 @@ impl SyncInfo {
             accept_self_signed_certificates: None,
             public_port: None,
             admin_port: None,
-            metrics_port: None
+            metrics_port: None,
         }
     }
 
@@ -51,7 +51,7 @@ impl SyncInfo {
             accept_self_signed_certificates: None,
             public_port: None,
             admin_port: None,
-            metrics_port: None
+            metrics_port: None,
         }
     }
 

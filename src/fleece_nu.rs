@@ -145,12 +145,24 @@ mod tests {
 
     #[test]
     fn scalars_keep_their_types() {
-        assert_eq!(round_trip(Value::bool(true, span())), Value::bool(true, span()));
+        assert_eq!(
+            round_trip(Value::bool(true, span())),
+            Value::bool(true, span())
+        );
         assert_eq!(round_trip(Value::int(-42, span())), Value::int(-42, span()));
-        assert_eq!(round_trip(Value::int(i64::MAX, span())), Value::int(i64::MAX, span()));
-        assert_eq!(round_trip(Value::int(i64::MIN, span())), Value::int(i64::MIN, span()));
+        assert_eq!(
+            round_trip(Value::int(i64::MAX, span())),
+            Value::int(i64::MAX, span())
+        );
+        assert_eq!(
+            round_trip(Value::int(i64::MIN, span())),
+            Value::int(i64::MIN, span())
+        );
         // not representable as a 32-bit float: stored as a real double
-        assert_eq!(round_trip(Value::float(3.1, span())), Value::float(3.1, span()));
+        assert_eq!(
+            round_trip(Value::float(3.1, span())),
+            Value::float(3.1, span())
+        );
         assert_eq!(
             round_trip(Value::float(1e300, span())),
             Value::float(1e300, span())
@@ -160,7 +172,10 @@ mod tests {
             round_trip(Value::string("héllo \"quoted\" \n wörld ✓", span())),
             Value::string("héllo \"quoted\" \n wörld ✓", span())
         );
-        assert_eq!(round_trip(Value::string("", span())), Value::string("", span()));
+        assert_eq!(
+            round_trip(Value::string("", span())),
+            Value::string("", span())
+        );
     }
 
     #[test]
@@ -188,8 +203,11 @@ mod tests {
     #[test]
     fn binary_is_stored_as_fleece_data_not_as_numbers_or_text() {
         let bytes = vec![0u8, 255, 254, 128, b'a', 0];
-        let dict = record_to_dict(&record! { "b" => Value::binary(bytes.clone(), span()) }, span())
-            .unwrap();
+        let dict = record_to_dict(
+            &record! { "b" => Value::binary(bytes.clone(), span()) },
+            span(),
+        )
+        .unwrap();
         assert_eq!(dict.get("b").get_type(), ValueType::Data);
         assert_eq!(
             fleece_to_nu(dict.get("b"), span()),
@@ -209,7 +227,9 @@ mod tests {
             "empty_list" => Value::test_list(vec![]),
             "empty_record" => Value::test_record(Record::new()),
         });
-        let Value::Record { val: record, .. } = &doc else { unreachable!() };
+        let Value::Record { val: record, .. } = &doc else {
+            unreachable!()
+        };
         let dict = record_to_dict(record, span()).unwrap();
 
         // Stored as Fleece collections: this is what used to be a string of JSON text
@@ -223,7 +243,9 @@ mod tests {
 
         // ...and they come back as the same Nushell values (Fleece sorts keys, so compare by key)
         let back = fleece_to_nu(dict.as_dict().as_value(), span());
-        let Value::Record { val: back, .. } = &back else { panic!("record expected") };
+        let Value::Record { val: back, .. } = &back else {
+            panic!("record expected")
+        };
         for (key, expected) in record.iter() {
             assert_eq!(back.get(key), Some(expected), "property `{key}`");
         }
@@ -249,7 +271,10 @@ mod tests {
         let mut encoder = Encoder::new();
         encoder.write_u64(u64::MAX).unwrap();
         let fleece = encoder.finish().unwrap();
-        assert!(matches!(fleece_to_nu(fleece.root(), span()), Value::Error { .. }));
+        assert!(matches!(
+            fleece_to_nu(fleece.root(), span()),
+            Value::Error { .. }
+        ));
 
         // a u64 that does fit is a normal int
         let mut encoder = Encoder::new();
@@ -261,12 +286,20 @@ mod tests {
     #[test]
     fn missing_properties_and_cell_paths() {
         let dict = MutableDict::new();
-        assert_eq!(fleece_to_nu(dict.get("nope"), span()), Value::nothing(span()));
+        assert_eq!(
+            fleece_to_nu(dict.get("nope"), span()),
+            Value::nothing(span())
+        );
 
         let path = Value::cell_path(
             nu_protocol::ast::CellPath {
                 members: vec![
-                    PathMember::string("a".into(), false, nu_protocol::casing::Casing::Sensitive, span()),
+                    PathMember::string(
+                        "a".into(),
+                        false,
+                        nu_protocol::casing::Casing::Sensitive,
+                        span(),
+                    ),
                     PathMember::int(3, false, span()),
                 ],
             },
@@ -274,7 +307,10 @@ mod tests {
         );
         assert_eq!(
             round_trip(path),
-            Value::list(vec![Value::string("a", span()), Value::int(3, span())], span())
+            Value::list(
+                vec![Value::string("a", span()), Value::int(3, span())],
+                span()
+            )
         );
     }
 
@@ -288,7 +324,10 @@ mod tests {
             span(),
         );
         let err = record_to_dict(&record! { "f" => closure }, span()).unwrap_err();
-        assert!(matches!(err, ShellError::UnsupportedInput { .. }), "{err:?}");
+        assert!(
+            matches!(err, ShellError::UnsupportedInput { .. }),
+            "{err:?}"
+        );
 
         let failed = Value::error(ShellError::NushellFailed { msg: "boom".into() }, span());
         let err = record_to_dict(&record! { "e" => failed }, span()).unwrap_err();
@@ -308,7 +347,9 @@ mod tests {
             "ok" => Value::test_int(1),
             "list" => Value::test_list(vec![Value::test_int(1), closure]),
         });
-        let Value::Record { val, .. } = &nested else { unreachable!() };
+        let Value::Record { val, .. } = &nested else {
+            unreachable!()
+        };
         assert!(record_to_dict(val, span()).is_err());
     }
 }

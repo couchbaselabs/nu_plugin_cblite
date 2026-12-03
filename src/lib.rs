@@ -1,21 +1,21 @@
-pub mod commands;
-mod conflict;
-#[cfg(feature = "enterprise")]
-mod embedder;
-#[cfg(feature = "enterprise")]
-mod model_io;
-mod paths;
-#[cfg(feature = "enterprise")]
-mod listener_security;
-mod context;
-mod config;
-mod database_info;
-mod sync_info;
-pub mod active_replication;
 #[cfg(feature = "enterprise")]
 pub mod active_listener;
-mod ops;
+pub mod active_replication;
+pub mod commands;
+mod config;
+mod conflict;
+mod context;
+mod database_info;
+#[cfg(feature = "enterprise")]
+mod embedder;
 pub(crate) mod fleece_nu;
+#[cfg(feature = "enterprise")]
+mod listener_security;
+#[cfg(feature = "enterprise")]
+mod model_io;
+mod ops;
+mod paths;
+mod sync_info;
 
 use crate::commands::*;
 use crate::context::CblContext;
@@ -166,8 +166,8 @@ impl CouchbaseLitePlugin {
                 Arc::new(Mutex::new(None)),
                 Arc::new(Mutex::new(false)),
                 None,
-                None
-            )))
+                None,
+            ))),
         }
     }
 
@@ -183,5 +183,4 @@ impl CouchbaseLitePlugin {
         let context = self.get_context();
         context.initialized()
     }
-
 }

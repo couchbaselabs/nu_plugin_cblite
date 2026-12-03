@@ -1,15 +1,15 @@
 //! `cbl embedder register|list|unregister` and `cbl embed`: text embeddings from a local ONNX model.
 
-use crate::embedder::{self, Embedder, Pooling};
 use crate::CouchbaseLitePlugin;
+use crate::embedder::{self, Embedder, Pooling};
 use couchbase_lite::{
-    register_predictive_model, unregister_predictive_model, Dict, MutableArray, MutableDict,
-    PredictiveModel,
+    Dict, MutableArray, MutableDict, PredictiveModel, register_predictive_model,
+    unregister_predictive_model,
 };
 use nu_plugin::{EngineInterface, EvaluatedCall, PluginCommand};
 use nu_protocol::{
-    record, Category, Example, LabeledError, PipelineData, Signature, Span, SyntaxShape, Type,
-    Value,
+    Category, Example, LabeledError, PipelineData, Signature, Span, SyntaxShape, Type, Value,
+    record,
 };
 use std::sync::Arc;
 
@@ -31,7 +31,10 @@ impl PredictiveModel for EmbedderModel {
 
 fn vector_value(vector: &[f32], span: Span) -> Value {
     Value::list(
-        vector.iter().map(|x| Value::float(f64::from(*x), span)).collect(),
+        vector
+            .iter()
+            .map(|x| Value::float(f64::from(*x), span))
+            .collect(),
         span,
     )
 }
@@ -86,16 +89,18 @@ either one vector per token, which is pooled, or one vector per text. The embedd
     }
 
     fn examples(&self) -> Vec<Example<'_>> {
-        vec![Example {
-            example: "cbl embedder register minilm --model ./model.onnx --tokenizer ./tokenizer.json",
-            description: "Load all-MiniLM-L6-v2 (ONNX) as `minilm`",
-            result: None,
-        },
-        Example {
-            example: "cbl embedder register bert --model ./bert_embedder.tflite",
-            description: "Load the MediaPipe BERT embedder (LiteRT, needs a plugin built with --features litert); it carries its own vocabulary",
-            result: None,
-        }]
+        vec![
+            Example {
+                example: "cbl embedder register minilm --model ./model.onnx --tokenizer ./tokenizer.json",
+                description: "Load all-MiniLM-L6-v2 (ONNX) as `minilm`",
+                result: None,
+            },
+            Example {
+                example: "cbl embedder register bert --model ./bert_embedder.tflite",
+                description: "Load the MediaPipe BERT embedder (LiteRT, needs a plugin built with --features litert); it carries its own vocabulary",
+                result: None,
+            },
+        ]
     }
 
     fn run(
@@ -123,8 +128,12 @@ either one vector per token, which is pooled, or one vector per text. The embedd
                 })
             })
             .transpose()?;
-        let pooling = Pooling::parse(&call.get_flag::<String>("pooling")?.unwrap_or_else(|| "mean".into()))
-            .map_err(|e| LabeledError::new("Invalid --pooling").with_label(e, call.head))?;
+        let pooling = Pooling::parse(
+            &call
+                .get_flag::<String>("pooling")?
+                .unwrap_or_else(|| "mean".into()),
+        )
+        .map_err(|e| LabeledError::new("Invalid --pooling").with_label(e, call.head))?;
         let embedder = Embedder::load(
             std::path::Path::new(&model),
             tokenizer.as_deref().map(std::path::Path::new),
@@ -139,7 +148,10 @@ either one vector per token, which is pooled, or one vector per text. The embedd
         }
         let embedder = embedder::register(&name, embedder);
         register_predictive_model(&name, EmbedderModel(Arc::clone(&embedder)));
-        Ok(PipelineData::Value(describe(&name, &embedder, call.head), None))
+        Ok(PipelineData::Value(
+            describe(&name, &embedder, call.head),
+            None,
+        ))
     }
 }
 
@@ -243,7 +255,12 @@ fed to a lazy vector index with `cbl vector index update`."
     fn signature(&self) -> Signature {
         Signature::build(self.name())
             .optional("text", SyntaxShape::String, "The text to embed")
-            .named("model", SyntaxShape::String, "The embedder to use (default: the only one loaded)", Some('m'))
+            .named(
+                "model",
+                SyntaxShape::String,
+                "The embedder to use (default: the only one loaded)",
+                Some('m'),
+            )
             .input_output_types(vec![
                 (Type::Nothing, Type::List(Box::new(Type::Float))),
                 (Type::String, Type::List(Box::new(Type::Float))),
@@ -289,11 +306,11 @@ fed to a lazy vector index with `cbl vector index update`."
                     1 => all.remove(0).1,
                     0 => {
                         return Err(LabeledError::new("No embedder loaded")
-                            .with_label("load one with `cbl embedder register`", span))
+                            .with_label("load one with `cbl embedder register`", span));
                     }
                     _ => {
                         return Err(LabeledError::new("Several embedders are loaded")
-                            .with_label("choose one with --model", span))
+                            .with_label("choose one with --model", span));
                     }
                 }
             }
@@ -322,7 +339,10 @@ fed to a lazy vector index with `cbl vector index update`."
                 Ok(PipelineData::Value(Value::list(vectors, span), None))
             }
             other => Err(LabeledError::new("Nothing to embed").with_label(
-                format!("give a text as the argument or in the pipeline, not {}", other.get_type()),
+                format!(
+                    "give a text as the argument or in the pipeline, not {}",
+                    other.get_type()
+                ),
                 span,
             )),
         }

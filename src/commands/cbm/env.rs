@@ -1,11 +1,11 @@
-use crate::ops::context_ops;
-use crate::ops::database_ops;
 use crate::CouchbaseLitePlugin;
-use nu_plugin::{EvaluatedCall, PluginCommand};
-use nu_protocol::{Category, Example, LabeledError, PipelineData, Signature, Span, SyntaxShape};
 use crate::commands::utils;
 use crate::context::CblContext;
+use crate::ops::context_ops;
+use crate::ops::database_ops;
 use crate::ops::operations::SuccessFormatter;
+use nu_plugin::{EvaluatedCall, PluginCommand};
+use nu_protocol::{Category, Example, LabeledError, PipelineData, Signature, Span, SyntaxShape};
 
 pub struct CbmEnv;
 
@@ -17,8 +17,7 @@ impl PluginCommand for CbmEnv {
     }
 
     fn signature(&self) -> Signature {
-        Signature::build(self.name())
-            .category(Category::Database)
+        Signature::build(self.name()).category(Category::Database)
     }
 
     fn description(&self) -> &str {
@@ -58,7 +57,12 @@ impl PluginCommand for CbmEnvRegisterCBL {
         Signature::build(self.name())
             .required("name", SyntaxShape::String, "Database name")
             .required("path", SyntaxShape::String, "Database file path")
-            .named("encryption-key", SyntaxShape::String, "Database encryption key", Some('K'))
+            .named(
+                "encryption-key",
+                SyntaxShape::String,
+                "Database encryption key",
+                Some('K'),
+            )
             .category(Category::Database)
     }
 
@@ -91,11 +95,14 @@ impl PluginCommand for CbmEnvRegisterCBL {
             Some(path) => {
                 if !path.exists() {
                     return Ok(PipelineData::Value(
-                        nu_protocol::Value::string(format!("Database parent folder '{}' not found", path.display()), call.head),
+                        nu_protocol::Value::string(
+                            format!("Database parent folder '{}' not found", path.display()),
+                            call.head,
+                        ),
                         None,
                     ));
                 }
-            },
+            }
             None => {
                 return Ok(PipelineData::Value(
                     nu_protocol::Value::string("Database parent folder not found", call.head),
@@ -108,7 +115,13 @@ impl PluginCommand for CbmEnvRegisterCBL {
 
         let encryption_key = call.get_flag::<String>("encryption-key")?;
         let mut context = plugin.get_context_mut();
-        let r = database_ops::DatabaseOperations::register_database(&mut context, name, path_str, encryption_key, call.head);
+        let r = database_ops::DatabaseOperations::register_database(
+            &mut context,
+            name,
+            path_str,
+            encryption_key,
+            call.head,
+        );
 
         let prompt = context.build_prompt(engine, call.head);
         context.set_context_prompt(engine, call.head, prompt);
@@ -152,7 +165,8 @@ impl PluginCommand for CbmEnvUnregisterCBL {
     ) -> Result<PipelineData, LabeledError> {
         let name = call.req::<String>(0)?;
         let mut context = plugin.get_context_mut();
-        let r = database_ops::DatabaseOperations::unregister_database(&mut context, name, call.head);
+        let r =
+            database_ops::DatabaseOperations::unregister_database(&mut context, name, call.head);
 
         let prompt = context.build_prompt(engine, call.head);
         context.set_context_prompt(engine, call.head, prompt);
@@ -170,8 +184,7 @@ impl PluginCommand for CbmEnvList {
     }
 
     fn signature(&self) -> Signature {
-        Signature::build(self.name())
-            .category(Category::Database)
+        Signature::build(self.name()).category(Category::Database)
     }
 
     fn description(&self) -> &str {
@@ -322,14 +335,17 @@ impl PluginCommand for CbmEnvCollectionCBL {
     ) -> Result<PipelineData, LabeledError> {
         let collection = call.req::<String>(0)?;
         let mut context = plugin.get_context_mut();
-        let r = context_ops::ContextOperations::set_collection_context(&mut context, collection, call.head);
+        let r = context_ops::ContextOperations::set_collection_context(
+            &mut context,
+            collection,
+            call.head,
+        );
 
         let prompt = context.build_prompt(engine, call.head);
         context.set_context_prompt(engine, call.head, prompt);
         r
     }
 }
-
 
 pub struct CbmEnvUseSync;
 
@@ -374,15 +390,18 @@ impl PluginCommand for CbmEnvUseSync {
         r
     }
 }
-fn build_sync_info(plugin: &CouchbaseLitePlugin, call: &EvaluatedCall) -> Result<(String, String, String), LabeledError> {
+fn build_sync_info(
+    plugin: &CouchbaseLitePlugin,
+    call: &EvaluatedCall,
+) -> Result<(String, String, String), LabeledError> {
     let (url, username, password) = if let Some(sync_name) = call.get_flag::<String>("sync")? {
         // Use registered sync
         let context = plugin.get_context();
         let syncs = context.get_registered_admin_syncs();
 
-        let sync_info = syncs.get(&sync_name).ok_or_else(|| {
-            LabeledError::new(format!("Sync '{}' not found", sync_name))
-        })?;
+        let sync_info = syncs
+            .get(&sync_name)
+            .ok_or_else(|| LabeledError::new(format!("Sync '{}' not found", sync_name)))?;
 
         let endpoint = sync_info.endpoint.clone();
         let (user, pass) = sync_info.credentials().ok_or_else(|| {
@@ -390,7 +409,7 @@ fn build_sync_info(plugin: &CouchbaseLitePlugin, call: &EvaluatedCall) -> Result
         })?;
 
         (endpoint, user.to_string(), pass.to_string())
-    } else if let Some(url) = call.get_flag::<String>("endpoint")?{
+    } else if let Some(url) = call.get_flag::<String>("endpoint")? {
         // Use direct parameters
         let username = call.get_flag::<String>("username")?.ok_or_else(|| {
             LabeledError::new("Username is required when using direct connection")
@@ -405,18 +424,20 @@ fn build_sync_info(plugin: &CouchbaseLitePlugin, call: &EvaluatedCall) -> Result
         let context = plugin.get_context();
         let syncs = context.get_registered_admin_syncs();
 
-        let sync_info = syncs.get(&sync_name).ok_or_else(|| {
-        LabeledError::new(format!("Sync '{}' not found", sync_name))
-        })?;
+        let sync_info = syncs
+            .get(&sync_name)
+            .ok_or_else(|| LabeledError::new(format!("Sync '{}' not found", sync_name)))?;
 
         let endpoint = sync_info.endpoint.clone();
         let (user, pass) = sync_info.credentials().ok_or_else(|| {
-        LabeledError::new(format!("Sync '{}' missing credentials", sync_name))
+            LabeledError::new(format!("Sync '{}' missing credentials", sync_name))
         })?;
 
         (endpoint, user.to_string(), pass.to_string())
     } else {
-        return Err(LabeledError::new("No sync found, you should either pass a sync name, an endpoint/username/password triplet or have an active sync in context."))
+        return Err(LabeledError::new(
+            "No sync found, you should either pass a sync name, an endpoint/username/password triplet or have an active sync in context.",
+        ));
     };
     Ok((url, username, password))
 }
@@ -428,7 +449,10 @@ pub fn use_database(
     span: Span,
 ) -> Result<PipelineData, LabeledError> {
     match context.use_database(&name) {
-        Ok(()) => Ok(SuccessFormatter::simple(&format!("Now using database '{}'", name), span)),
+        Ok(()) => Ok(SuccessFormatter::simple(
+            &format!("Now using database '{}'", name),
+            span,
+        )),
         Err(e) => Err(LabeledError::new("Failed to use database").with_label(e, span)),
     }
 }
@@ -440,7 +464,10 @@ pub fn use_sync(
     span: Span,
 ) -> Result<PipelineData, LabeledError> {
     match context.use_sync(&name) {
-        Ok(()) => Ok(SuccessFormatter::simple(&format!("Now using sync '{}'", name), span)),
+        Ok(()) => Ok(SuccessFormatter::simple(
+            &format!("Now using sync '{}'", name),
+            span,
+        )),
         Err(e) => Err(LabeledError::new("Failed to use new sync").with_label(e, span)),
     }
 }

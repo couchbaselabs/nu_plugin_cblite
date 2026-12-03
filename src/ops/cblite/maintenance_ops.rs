@@ -71,19 +71,27 @@ impl MaintenanceOperations {
         let maintenance_type = MaintenanceType::from_string(&maintenance_type_str)?;
 
         // Get active database
-        let mut database = context.get_active_database()
-            .ok_or_else(|| LabeledError::new("No active database")
-                .with_label("Use 'cbl-cbm use <name>' to select a database", span))?;
+        let mut database = context.get_active_database().ok_or_else(|| {
+            LabeledError::new("No active database")
+                .with_label("Use 'cbl-cbm use <name>' to select a database", span)
+        })?;
 
         // Convert to CouchbaseLite maintenance type and perform operation
         let cbl_maintenance_type = maintenance_type.to_couchbase_type();
-        database.perform_maintenance(cbl_maintenance_type)
-            .map_err(|e| LabeledError::new("Failed to perform maintenance")
-                .with_label(format!("Maintenance error: {}", e), span))?;
+        database
+            .perform_maintenance(cbl_maintenance_type)
+            .map_err(|e| {
+                LabeledError::new("Failed to perform maintenance")
+                    .with_label(format!("Maintenance error: {}", e), span)
+            })?;
 
         Ok(SuccessFormatter::with_details(
             "Maintenance",
-            &format!("'{}' ({})", maintenance_type_str, maintenance_type.description()),
+            &format!(
+                "'{}' ({})",
+                maintenance_type_str,
+                maintenance_type.description()
+            ),
             span,
         ))
     }
@@ -96,7 +104,10 @@ impl MaintenanceOperations {
         _context: &CblContext,
         span: Span,
     ) -> Result<PipelineData, LabeledError> {
-        Ok(SuccessFormatter::simple("No active maintenance operations", span))
+        Ok(SuccessFormatter::simple(
+            "No active maintenance operations",
+            span,
+        ))
     }
 
     /// List available maintenance operations
@@ -112,13 +123,25 @@ impl MaintenanceOperations {
         let mut records = Vec::new();
         for mt in maintenance_types {
             let record: Vec<(String, nu_protocol::Value)> = vec![
-                ("type".to_string(), nu_protocol::Value::string(format!("{:?}", mt).to_lowercase(), span)),
-                ("description".to_string(), nu_protocol::Value::string(mt.description(), span)),
+                (
+                    "type".to_string(),
+                    nu_protocol::Value::string(format!("{:?}", mt).to_lowercase(), span),
+                ),
+                (
+                    "description".to_string(),
+                    nu_protocol::Value::string(mt.description(), span),
+                ),
             ];
-            records.push(nu_protocol::Value::record(nu_protocol::Record::from_iter(record), span));
+            records.push(nu_protocol::Value::record(
+                nu_protocol::Record::from_iter(record),
+                span,
+            ));
         }
 
-        Ok(PipelineData::Value(nu_protocol::Value::list(records, span), None))
+        Ok(PipelineData::Value(
+            nu_protocol::Value::list(records, span),
+            None,
+        ))
     }
 
     /// Validate maintenance type string
@@ -145,7 +168,10 @@ impl MaintenanceOperations {
             .map(|rec| nu_protocol::Value::string(rec.to_string(), span))
             .collect();
 
-        Ok(PipelineData::Value(nu_protocol::Value::list(logs, span), None))
+        Ok(PipelineData::Value(
+            nu_protocol::Value::list(logs, span),
+            None,
+        ))
     }
 }
 
@@ -158,12 +184,30 @@ mod tests {
 
     #[test]
     fn test_maintenance_type_from_string() {
-        assert_eq!(MaintenanceType::from_string("compact").unwrap(), MaintenanceType::Compact);
-        assert_eq!(MaintenanceType::from_string("COMPACT").unwrap(), MaintenanceType::Compact);
-        assert_eq!(MaintenanceType::from_string("reindex").unwrap(), MaintenanceType::Reindex);
-        assert_eq!(MaintenanceType::from_string("integrity-check").unwrap(), MaintenanceType::IntegrityCheck);
-        assert_eq!(MaintenanceType::from_string("optimize").unwrap(), MaintenanceType::Optimize);
-        assert_eq!(MaintenanceType::from_string("full-optimize").unwrap(), MaintenanceType::FullOptimize);
+        assert_eq!(
+            MaintenanceType::from_string("compact").unwrap(),
+            MaintenanceType::Compact
+        );
+        assert_eq!(
+            MaintenanceType::from_string("COMPACT").unwrap(),
+            MaintenanceType::Compact
+        );
+        assert_eq!(
+            MaintenanceType::from_string("reindex").unwrap(),
+            MaintenanceType::Reindex
+        );
+        assert_eq!(
+            MaintenanceType::from_string("integrity-check").unwrap(),
+            MaintenanceType::IntegrityCheck
+        );
+        assert_eq!(
+            MaintenanceType::from_string("optimize").unwrap(),
+            MaintenanceType::Optimize
+        );
+        assert_eq!(
+            MaintenanceType::from_string("full-optimize").unwrap(),
+            MaintenanceType::FullOptimize
+        );
         assert!(MaintenanceType::from_string("invalid").is_err());
     }
 

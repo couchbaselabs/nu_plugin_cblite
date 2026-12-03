@@ -1,5 +1,5 @@
-use crate::ops::vector_ops;
 use crate::CouchbaseLitePlugin;
+use crate::ops::vector_ops;
 use nu_plugin::{EvaluatedCall, PluginCommand};
 use nu_protocol::{Category, Example, LabeledError, PipelineData, Signature, SyntaxShape};
 
@@ -10,7 +10,9 @@ pub struct CblVectorIndexCreate;
 impl PluginCommand for CblVectorIndexCreate {
     type Plugin = CouchbaseLitePlugin;
 
-    fn name(&self) -> &str { "cbl vector index create" }
+    fn name(&self) -> &str {
+        "cbl vector index create"
+    }
 
     fn signature(&self) -> Signature {
         Signature::build(self.name())
@@ -32,7 +34,9 @@ impl PluginCommand for CblVectorIndexCreate {
             .category(Category::Database)
     }
 
-    fn description(&self) -> &str { "Create a vector index for similarity search (add --lazy to fill it yourself)" }
+    fn description(&self) -> &str {
+        "Create a vector index for similarity search (add --lazy to fill it yourself)"
+    }
 
     fn examples(&self) -> Vec<Example> {
         vec![
@@ -98,8 +102,8 @@ impl PluginCommand for CblVectorIndexCreate {
         let scope = call.get_flag::<String>("scope")?;
         let collection = call.get_flag::<String>("collection")?;
         vector_ops::VectorOperations::create_vector_index(
-            &context, index_name, field, dimensions, centroids, metric, options,
-            db_name, db_path, scope, collection, call.head,
+            &context, index_name, field, dimensions, centroids, metric, options, db_name, db_path,
+            scope, collection, call.head,
         )
     }
 }
@@ -111,15 +115,37 @@ pub struct CblVectorIndexUpdate;
 impl PluginCommand for CblVectorIndexUpdate {
     type Plugin = CouchbaseLitePlugin;
 
-    fn name(&self) -> &str { "cbl vector index update" }
+    fn name(&self) -> &str {
+        "cbl vector index update"
+    }
 
     fn signature(&self) -> Signature {
         Signature::build(self.name())
             .required("name", SyntaxShape::String, "Vector index name")
-            .named("scope", SyntaxShape::String, "Scope name (uses context if not provided)", Some('s'))
-            .named("database", SyntaxShape::String, "Database name (uses context if not provided)", Some('d'))
-            .named("path", SyntaxShape::String, "Database path (uses context if not provided)", Some('p'))
-            .named("collection", SyntaxShape::String, "Collection name (uses context if not provided)", Some('c'))
+            .named(
+                "scope",
+                SyntaxShape::String,
+                "Scope name (uses context if not provided)",
+                Some('s'),
+            )
+            .named(
+                "database",
+                SyntaxShape::String,
+                "Database name (uses context if not provided)",
+                Some('d'),
+            )
+            .named(
+                "path",
+                SyntaxShape::String,
+                "Database path (uses context if not provided)",
+                Some('p'),
+            )
+            .named(
+                "collection",
+                SyntaxShape::String,
+                "Collection name (uses context if not provided)",
+                Some('c'),
+            )
             .input_output_types(vec![(
                 nu_protocol::Type::List(Box::new(nu_protocol::Type::Any)),
                 nu_protocol::Type::String,
@@ -127,7 +153,9 @@ impl PluginCommand for CblVectorIndexUpdate {
             .category(Category::Database)
     }
 
-    fn description(&self) -> &str { "Feed computed vectors into a lazy vector index" }
+    fn description(&self) -> &str {
+        "Feed computed vectors into a lazy vector index"
+    }
 
     fn examples(&self) -> Vec<Example> {
         vec![Example {
@@ -163,23 +191,65 @@ pub struct CblVectorSearch;
 impl PluginCommand for CblVectorSearch {
     type Plugin = CouchbaseLitePlugin;
 
-    fn name(&self) -> &str { "cbl vector search" }
+    fn name(&self) -> &str {
+        "cbl vector search"
+    }
 
     fn signature(&self) -> Signature {
         Signature::build(self.name())
-            .required("vector", SyntaxShape::String, "Query vector as a JSON array, e.g. '[0.1, 0.2, 0.3]'")
-            .required("field", SyntaxShape::String, "Document field that holds the stored vectors")
+            .required(
+                "vector",
+                SyntaxShape::String,
+                "Query vector as a JSON array, e.g. '[0.1, 0.2, 0.3]'",
+            )
+            .required(
+                "field",
+                SyntaxShape::String,
+                "Document field that holds the stored vectors",
+            )
             .required("limit", SyntaxShape::Int, "Maximum number of results")
-            .named("index", SyntaxShape::String, "Vector index name hint", Some('i'))
-            .named("distance", SyntaxShape::String, "Distance metric: euclidean_squared (default), euclidean, cosine, dot", Some('m'))
-            .named("scope", SyntaxShape::String, "Scope name (uses context if not provided)", Some('s'))
-            .named("database", SyntaxShape::String, "Database name (uses context if not provided)", Some('d'))
-            .named("path", SyntaxShape::String, "Database path (uses context if not provided)", Some('p'))
-            .named("collection", SyntaxShape::String, "Collection name (uses context if not provided)", Some('c'))
+            .named(
+                "index",
+                SyntaxShape::String,
+                "Vector index name hint",
+                Some('i'),
+            )
+            .named(
+                "distance",
+                SyntaxShape::String,
+                "Distance metric: euclidean_squared (default), euclidean, cosine, dot",
+                Some('m'),
+            )
+            .named(
+                "scope",
+                SyntaxShape::String,
+                "Scope name (uses context if not provided)",
+                Some('s'),
+            )
+            .named(
+                "database",
+                SyntaxShape::String,
+                "Database name (uses context if not provided)",
+                Some('d'),
+            )
+            .named(
+                "path",
+                SyntaxShape::String,
+                "Database path (uses context if not provided)",
+                Some('p'),
+            )
+            .named(
+                "collection",
+                SyntaxShape::String,
+                "Collection name (uses context if not provided)",
+                Some('c'),
+            )
             .category(Category::Database)
     }
 
-    fn description(&self) -> &str { "Search for nearest neighbours using APPROX_VECTOR_DISTANCE" }
+    fn description(&self) -> &str {
+        "Search for nearest neighbours using APPROX_VECTOR_DISTANCE"
+    }
 
     fn examples(&self) -> Vec<Example> {
         vec![
@@ -205,7 +275,9 @@ impl PluginCommand for CblVectorSearch {
     ) -> Result<PipelineData, LabeledError> {
         let vector_str = call.req::<String>(0)?;
         let vector_data = crate::commands::cblite::utils::parse_vector_string(&vector_str)
-            .map_err(|e| LabeledError::new("Invalid vector").with_label(format!("{e}"), call.head))?;
+            .map_err(|e| {
+                LabeledError::new("Invalid vector").with_label(format!("{e}"), call.head)
+            })?;
         let field = call.req::<String>(1)?;
         let limit = call.req::<i64>(2)?;
         let index_name = call.get_flag::<String>("index")?;
@@ -217,8 +289,17 @@ impl PluginCommand for CblVectorSearch {
         let scope = call.get_flag::<String>("scope")?;
         let collection = call.get_flag::<String>("collection")?;
         vector_ops::VectorOperations::search_vectors(
-            &context, vector_data, field, limit, index_name, metric,
-            db_name, db_path, scope, collection, call.head,
+            &context,
+            vector_data,
+            field,
+            limit,
+            index_name,
+            metric,
+            db_name,
+            db_path,
+            scope,
+            collection,
+            call.head,
         )
     }
 }
@@ -237,10 +318,30 @@ impl PluginCommand for CblVectorIndexPending {
     fn signature(&self) -> Signature {
         Signature::build(self.name())
             .required("name", SyntaxShape::String, "Vector index name")
-            .named("scope", SyntaxShape::String, "Scope name (uses context if not provided)", Some('s'))
-            .named("database", SyntaxShape::String, "Database name (uses context if not provided)", Some('d'))
-            .named("path", SyntaxShape::String, "Database path (uses context if not provided)", Some('p'))
-            .named("collection", SyntaxShape::String, "Collection name (uses context if not provided)", Some('c'))
+            .named(
+                "scope",
+                SyntaxShape::String,
+                "Scope name (uses context if not provided)",
+                Some('s'),
+            )
+            .named(
+                "database",
+                SyntaxShape::String,
+                "Database name (uses context if not provided)",
+                Some('d'),
+            )
+            .named(
+                "path",
+                SyntaxShape::String,
+                "Database path (uses context if not provided)",
+                Some('p'),
+            )
+            .named(
+                "collection",
+                SyntaxShape::String,
+                "Collection name (uses context if not provided)",
+                Some('c'),
+            )
             .category(Category::Database)
     }
 
@@ -291,18 +392,42 @@ pub struct CblVectorIndexList;
 impl PluginCommand for CblVectorIndexList {
     type Plugin = CouchbaseLitePlugin;
 
-    fn name(&self) -> &str { "cbl vector index list" }
+    fn name(&self) -> &str {
+        "cbl vector index list"
+    }
 
     fn signature(&self) -> Signature {
         Signature::build(self.name())
-            .named("scope", SyntaxShape::String, "Scope name (uses context if not provided)", Some('s'))
-            .named("database", SyntaxShape::String, "Database name (uses context if not provided)", Some('d'))
-            .named("path", SyntaxShape::String, "Database path (uses context if not provided)", Some('p'))
-            .named("collection", SyntaxShape::String, "Collection name (uses context if not provided)", Some('c'))
+            .named(
+                "scope",
+                SyntaxShape::String,
+                "Scope name (uses context if not provided)",
+                Some('s'),
+            )
+            .named(
+                "database",
+                SyntaxShape::String,
+                "Database name (uses context if not provided)",
+                Some('d'),
+            )
+            .named(
+                "path",
+                SyntaxShape::String,
+                "Database path (uses context if not provided)",
+                Some('p'),
+            )
+            .named(
+                "collection",
+                SyntaxShape::String,
+                "Collection name (uses context if not provided)",
+                Some('c'),
+            )
             .category(Category::Database)
     }
 
-    fn description(&self) -> &str { "List all indexes in the current collection" }
+    fn description(&self) -> &str {
+        "List all indexes in the current collection"
+    }
 
     fn examples(&self) -> Vec<Example> {
         vec![Example {
@@ -337,19 +462,43 @@ pub struct CblVectorIndexDelete;
 impl PluginCommand for CblVectorIndexDelete {
     type Plugin = CouchbaseLitePlugin;
 
-    fn name(&self) -> &str { "cbl vector index delete" }
+    fn name(&self) -> &str {
+        "cbl vector index delete"
+    }
 
     fn signature(&self) -> Signature {
         Signature::build(self.name())
             .required("name", SyntaxShape::String, "Vector index name")
-            .named("scope", SyntaxShape::String, "Scope name (uses context if not provided)", Some('s'))
-            .named("database", SyntaxShape::String, "Database name (uses context if not provided)", Some('d'))
-            .named("path", SyntaxShape::String, "Database path (uses context if not provided)", Some('p'))
-            .named("collection", SyntaxShape::String, "Collection name (uses context if not provided)", Some('c'))
+            .named(
+                "scope",
+                SyntaxShape::String,
+                "Scope name (uses context if not provided)",
+                Some('s'),
+            )
+            .named(
+                "database",
+                SyntaxShape::String,
+                "Database name (uses context if not provided)",
+                Some('d'),
+            )
+            .named(
+                "path",
+                SyntaxShape::String,
+                "Database path (uses context if not provided)",
+                Some('p'),
+            )
+            .named(
+                "collection",
+                SyntaxShape::String,
+                "Collection name (uses context if not provided)",
+                Some('c'),
+            )
             .category(Category::Database)
     }
 
-    fn description(&self) -> &str { "Delete a vector index from the current collection" }
+    fn description(&self) -> &str {
+        "Delete a vector index from the current collection"
+    }
 
     fn examples(&self) -> Vec<Example> {
         vec![Example {
