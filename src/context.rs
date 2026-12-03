@@ -2,6 +2,7 @@
 use crate::active_listener::ActiveListener;
 use crate::active_replication::ActiveReplication;
 use crate::database_info::DatabaseInfo;
+use crate::sync_ext::LockExt;
 use crate::sync_info::SyncInfo;
 use couchbase_lite::{Database, DatabaseConfiguration, EncryptionAlgorithm, EncryptionKey};
 use nu_plugin::EngineInterface;
@@ -9,9 +10,6 @@ use nu_protocol::{Span, Value};
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
-
-unsafe impl Send for CblContext {}
-// unsafe impl Sync for CblContext {}
 
 pub struct CblContext {
     pub registered_databases: HashMap<String, DatabaseInfo>,
@@ -111,15 +109,13 @@ impl CblContext {
                 // Extract the values while holding the context lock
                 let scope_name = db_info
                     .active_scope
-                    .lock()
-                    .unwrap()
+                    .lock_or_recover()
                     .as_ref()
                     .cloned()
                     .unwrap_or_else(|| "_default".to_string());
                 let collection_name = db_info
                     .active_collection
-                    .lock()
-                    .unwrap()
+                    .lock_or_recover()
                     .as_ref()
                     .cloned()
                     .unwrap_or_else(|| "_default".to_string());
@@ -144,14 +140,14 @@ impl CblContext {
     }
 
     pub fn unregister_database(&mut self, name: &str) -> bool {
-        if let Some(current) = &*self.active.lock().unwrap()
+        if let Some(current) = &*self.active.lock_or_recover()
             && current == name
         {
-            let mut active_guard = self.active.lock().unwrap();
+            let mut active_guard = self.active.lock_or_recover();
             *active_guard = None;
 
             let active_db_clone = self.active_database.clone();
-            let mut active_db_guard = active_db_clone.lock().unwrap();
+            let mut active_db_guard = active_db_clone.lock_or_recover();
             if let Some(db) = active_db_guard.take() {
                 let _ = db.close();
             }
@@ -169,15 +165,15 @@ impl CblContext {
     /// to it keeps the files open for as long as the plugin runs (and, on platforms that allow
     /// deleting open files, leaves a handle on deleted files).
     pub fn release_active_database(&mut self) -> Option<String> {
-        let name = self.active.lock().unwrap().take();
-        self.active_database.lock().unwrap().take();
+        let name = self.active.lock_or_recover().take();
+        self.active_database.lock_or_recover().take();
         name
     }
 
     /// Releases the active database if it is the database `name` stored in `directory`, so that it
     /// can be deleted. Returns whether it was released.
     pub fn release_database(&mut self, name: &str, directory: &Path) -> bool {
-        if self.active.lock().unwrap().as_deref() != Some(name) {
+        if self.active.lock_or_recover().as_deref() != Some(name) {
             return false;
         }
         let same_place = self
@@ -191,7 +187,7 @@ impl CblContext {
         if let Some(db_info) = self.registered_databases.get(name) {
             // Close current database if open
             let active_db_clone = self.active_database.clone();
-            let mut activeguard = active_db_clone.lock().unwrap();
+            let mut activeguard = active_db_clone.lock_or_recover();
             if let Some(db) = activeguard.take() {
                 let _ = db.close();
             }
@@ -221,7 +217,7 @@ impl CblContext {
             match Database::open(name, Some(config)) {
                 Ok(database) => {
                     let active_db_clone = self.active_database.clone();
-                    let mut activeguard = active_db_clone.lock().unwrap();
+                    let mut activeguard = active_db_clone.lock_or_recover();
                     *activeguard = Some(database);
                     self.active = Arc::new(Mutex::new(Some(name.to_string())));
                     Ok(())
@@ -236,23 +232,23 @@ impl CblContext {
     pub fn get_current_context(&self) -> HashMap<String, String> {
         let mut context = HashMap::new();
 
-        if let Some(db) = &*self.active.lock().unwrap() {
+        if let Some(db) = &*self.active.lock_or_recover() {
             context.insert("database".to_string(), db.clone());
         }
 
         // Get current scope and collection from the active database's info
-        if let Some(active_db_name) = &*self.active.lock().unwrap()
+        if let Some(active_db_name) = &*self.active.lock_or_recover()
             && let Some(db_info) = self.registered_databases.get(active_db_name)
         {
-            if let Some(scope) = &*db_info.active_scope.lock().unwrap() {
+            if let Some(scope) = &*db_info.active_scope.lock_or_recover() {
                 context.insert("scope".to_string(), scope.clone());
             }
-            if let Some(collection) = &*db_info.active_collection.lock().unwrap() {
+            if let Some(collection) = &*db_info.active_collection.lock_or_recover() {
                 context.insert("collection".to_string(), collection.clone());
             }
         }
 
-        if let Some(sync) = &*self.active_sync.lock().unwrap() {
+        if let Some(sync) = &*self.active_sync.lock_or_recover() {
             context.insert("sync".to_string(), sync.clone());
             if self.registered_public_syncs.contains_key(sync) {
                 context.insert("sync_type".to_string(), "public".to_string());
@@ -264,29 +260,29 @@ impl CblContext {
     }
 
     pub fn set_scope(&mut self, scope: String) {
-        if let Some(active_db_name) = &*self.active.lock().unwrap()
+        if let Some(active_db_name) = &*self.active.lock_or_recover()
             && let Some(db_info) = self.registered_databases.get_mut(active_db_name)
         {
-            *db_info.active_scope.lock().unwrap() = Some(scope);
+            *db_info.active_scope.lock_or_recover() = Some(scope);
             // Reset collection when changing scope
-            *db_info.active_collection.lock().unwrap() = None;
+            *db_info.active_collection.lock_or_recover() = None;
         }
     }
 
     pub fn set_collection(&mut self, collection: String) {
-        if let Some(active_db_name) = &*self.active.lock().unwrap()
+        if let Some(active_db_name) = &*self.active.lock_or_recover()
             && let Some(db_info) = self.registered_databases.get_mut(active_db_name)
         {
-            *db_info.active_collection.lock().unwrap() = Some(collection);
+            *db_info.active_collection.lock_or_recover() = Some(collection);
         }
     }
 
     pub fn get_full_collection_path(&self) -> Option<String> {
-        if let Some(active_db_name) = &*self.active.lock().unwrap()
+        if let Some(active_db_name) = &*self.active.lock_or_recover()
             && let Some(db_info) = self.registered_databases.get(active_db_name)
             && let (Some(scope), Some(collection)) = (
-                &*db_info.active_scope.lock().unwrap(),
-                &*db_info.active_collection.lock().unwrap(),
+                &*db_info.active_scope.lock_or_recover(),
+                &*db_info.active_collection.lock_or_recover(),
             )
         {
             return Some(format!("{}.{}", scope, collection));
@@ -296,16 +292,16 @@ impl CblContext {
 
     pub fn get_active_database(&self) -> Option<Database> {
         let active_db_clone = self.active_database.clone();
-        let active_guard = active_db_clone.lock().unwrap();
+        let active_guard = active_db_clone.lock_or_recover();
         active_guard.clone()
     }
 
     pub fn set_initialized(&self, initialized: bool) {
-        let mut init = self.initialized.lock().unwrap();
+        let mut init = self.initialized.lock_or_recover();
         *init = initialized;
     }
     pub fn initialized(&self) -> bool {
-        *self.initialized.lock().unwrap()
+        *self.initialized.lock_or_recover()
     }
 
     pub fn get_registered_databases(&self) -> &HashMap<String, DatabaseInfo> {
@@ -313,11 +309,11 @@ impl CblContext {
     }
 
     pub fn get_active(&self) -> Option<String> {
-        self.active.lock().unwrap().clone()
+        self.active.lock_or_recover().clone()
     }
 
     pub fn get_active_sync(&self) -> Option<String> {
-        self.active_sync.lock().unwrap().clone()
+        self.active_sync.lock_or_recover().clone()
     }
 
     pub fn register_database(&mut self, name: String, mut db_info: DatabaseInfo) {
@@ -343,22 +339,22 @@ impl CblContext {
     }
 
     pub fn unregister_public_sync(&mut self, name: &str) -> bool {
-        if let Some(current_sync) = &*self.active_sync.lock().unwrap()
+        if let Some(current_sync) = &*self.active_sync.lock_or_recover()
             && current_sync == name
             && self.registered_public_syncs.contains_key(name)
         {
-            let mut active_sync_guard = self.active_sync.lock().unwrap();
+            let mut active_sync_guard = self.active_sync.lock_or_recover();
             *active_sync_guard = None;
         }
         self.registered_public_syncs.remove(name).is_some()
     }
 
     pub fn unregister_admin_sync(&mut self, name: &str) -> bool {
-        if let Some(current_sync) = &*self.active_sync.lock().unwrap()
+        if let Some(current_sync) = &*self.active_sync.lock_or_recover()
             && current_sync == name
             && self.registered_admin_syncs.contains_key(name)
         {
-            let mut active_sync_guard = self.active_sync.lock().unwrap();
+            let mut active_sync_guard = self.active_sync.lock_or_recover();
             *active_sync_guard = None;
         }
         self.registered_admin_syncs.remove(name).is_some()

@@ -4,6 +4,7 @@
 
 use crate::CouchbaseLitePlugin;
 use crate::ops::collection_ops;
+use crate::sync_ext::LockExt;
 use collection_ops::CollectionOperations;
 use nu_plugin::{EngineInterface, EvaluatedCall, PluginCommand};
 use nu_protocol::{Category, Example, LabeledError, PipelineData, Signature, SyntaxShape, Value};
@@ -33,7 +34,7 @@ impl PluginCommand for CBLScope {
         call: &EvaluatedCall,
         _input: PipelineData,
     ) -> Result<PipelineData, LabeledError> {
-        let context = plugin.context.lock().unwrap();
+        let context = plugin.context.lock_or_recover();
         let database = context.get_active_database().ok_or_else(|| {
             LabeledError::new("No active database")
                 .with_label("Use 'cbl cbm use <name>' to select a database", call.head)
@@ -100,7 +101,7 @@ impl PluginCommand for CBLCollection {
         call: &EvaluatedCall,
         _input: PipelineData,
     ) -> Result<PipelineData, LabeledError> {
-        let context = plugin.context.lock().unwrap();
+        let context = plugin.context.lock_or_recover();
         CollectionOperations::list_collections(&context, call.head)
     }
 }

@@ -6,6 +6,7 @@
 use crate::active_replication::ActiveReplication;
 use crate::context::CblContext;
 use crate::ops::operations::SuccessFormatter;
+use crate::sync_ext::LockExt;
 #[cfg(feature = "enterprise")]
 use couchbase_lite::database::{EncryptionAlgorithm, EncryptionKey};
 use couchbase_lite::{
@@ -741,8 +742,7 @@ impl ReplicationOperations {
         };
         context
             .active_replicators
-            .lock()
-            .unwrap()
+            .lock_or_recover()
             .insert(id.clone(), entry);
 
         // Background thread: watches for cancellation and cleans up when done.
@@ -752,11 +752,11 @@ impl ReplicationOperations {
         thread::spawn(move || {
             loop {
                 if cancel_rx.try_recv().is_ok() {
-                    let mut r = replicator_bg.lock().unwrap();
+                    let mut r = replicator_bg.lock_or_recover();
                     let _ = r.stop(Some(10));
                     break;
                 }
-                let activity = replicator_bg.lock().unwrap().status().activity;
+                let activity = replicator_bg.lock_or_recover().status().activity;
                 if !continuous
                     && matches!(
                         activity,
@@ -771,7 +771,7 @@ impl ReplicationOperations {
             // Then drop our Arc clone. Once all Arc refs are gone the replicator is freed,
             // which drops the listener closures holding event_tx_status / event_tx_doc.
             // Only then drop event_tx so the channel disconnects and the ListStream ends.
-            registry.lock().unwrap().remove(&id_clone);
+            registry.lock_or_recover().remove(&id_clone);
             drop(replicator_bg);
             drop(event_tx);
         });
@@ -842,7 +842,7 @@ impl ReplicationOperations {
         let resolver_problems = Arc::new(Mutex::new(Vec::<String>::new()));
         let conflict_report: crate::conflict::ErrorSink = {
             let problems = Arc::clone(&resolver_problems);
-            Arc::new(move |problem| problems.lock().unwrap().push(problem))
+            Arc::new(move |problem| problems.lock_or_recover().push(problem))
         };
         // Validate direction
         let direction = Self::validate_direction(&direction)?;
@@ -1060,7 +1060,7 @@ impl ReplicationOperations {
         replication_id: String,
         span: Span,
     ) -> Result<PipelineData, LabeledError> {
-        let registry = context.active_replicators.lock().unwrap();
+        let registry = context.active_replicators.lock_or_recover();
         match registry.get(&replication_id) {
             Some(entry) => {
                 // Signal the background thread to stop. The thread removes the
@@ -1084,7 +1084,7 @@ impl ReplicationOperations {
         context: &CblContext,
         span: Span,
     ) -> Result<PipelineData, LabeledError> {
-        let registry = context.active_replicators.lock().unwrap();
+        let registry = context.active_replicators.lock_or_recover();
 
         if registry.is_empty() {
             return Ok(SuccessFormatter::simple("No active replications", span));
@@ -1591,7 +1591,7 @@ impl ReplicationOperations {
             _target_db: target_db,
         };
 
-        registry.lock().unwrap().insert(id.clone(), entry);
+        registry.lock_or_recover().insert(id.clone(), entry);
 
         let registry_clone = Arc::clone(&registry);
         let id_clone = id.clone();
@@ -1610,7 +1610,7 @@ impl ReplicationOperations {
             loop {
                 // Check for cancellation request.
                 if cancel_rx.try_recv().is_ok() {
-                    let mut r = replicator.lock().unwrap();
+                    let mut r = replicator.lock_or_recover();
                     let _ = r.stop(Some(10));
                     break;
                 }
@@ -1619,12 +1619,12 @@ impl ReplicationOperations {
                 if let Some(dl) = deadline
                     && std::time::Instant::now() >= dl
                 {
-                    let mut r = replicator.lock().unwrap();
+                    let mut r = replicator.lock_or_recover();
                     let _ = r.stop(Some(10));
                     break;
                 }
 
-                let activity = replicator.lock().unwrap().status().activity;
+                let activity = replicator.lock_or_recover().status().activity;
                 match activity {
                     ReplicatorActivityLevel::Stopped | ReplicatorActivityLevel::Offline
                         if !continuous =>
@@ -1637,7 +1637,7 @@ impl ReplicationOperations {
                 thread::sleep(Duration::from_millis(200));
             }
 
-            registry_clone.lock().unwrap().remove(&id_clone);
+            registry_clone.lock_or_recover().remove(&id_clone);
         });
 
         let mut logs = vec![
@@ -1656,7 +1656,7 @@ impl ReplicationOperations {
             let _ = worker.join();
             logs.push(nu_protocol::Value::string("Replication finished", span));
             let problems = resolver_problems
-                .map(|p| p.lock().unwrap().clone())
+                .map(|p| p.lock_or_recover().clone())
                 .unwrap_or_default();
             logs.extend(problems.into_iter().map(|p| {
                 nu_protocol::Value::string(format!("Conflict resolver problem: {p}"), span)
@@ -1901,8 +1901,7 @@ impl ReplicationOperations {
         };
         context
             .active_listeners
-            .lock()
-            .unwrap()
+            .lock_or_recover()
             .insert(id.clone(), entry);
 
         let registry = Arc::clone(&context.active_listeners);
@@ -1915,8 +1914,8 @@ impl ReplicationOperations {
                 }
                 thread::sleep(Duration::from_millis(200));
             }
-            listener.lock().unwrap().stop();
-            registry.lock().unwrap().remove(&id_clone);
+            listener.lock_or_recover().stop();
+            registry.lock_or_recover().remove(&id_clone);
         });
 
         // The first line stays "Listener '<id>' started on port <port>"; the rest says how it is
@@ -1936,7 +1935,7 @@ impl ReplicationOperations {
         listener_id: String,
         span: Span,
     ) -> Result<PipelineData, LabeledError> {
-        let registry = context.active_listeners.lock().unwrap();
+        let registry = context.active_listeners.lock_or_recover();
         match registry.get(&listener_id) {
             Some(entry) => {
                 let _ = entry.cancel_tx.send(());
@@ -1956,7 +1955,7 @@ impl ReplicationOperations {
     /// List all P2P listeners currently running on background threads.
     #[cfg(feature = "enterprise")]
     pub fn list_listeners(context: &CblContext, span: Span) -> Result<PipelineData, LabeledError> {
-        let registry = context.active_listeners.lock().unwrap();
+        let registry = context.active_listeners.lock_or_recover();
 
         if registry.is_empty() {
             return Ok(SuccessFormatter::simple("No active listeners", span));
@@ -1970,7 +1969,7 @@ impl ReplicationOperations {
                     .elapsed()
                     .map(|d| format!("{:.0}s", d.as_secs_f64()))
                     .unwrap_or_else(|_| "?".to_string());
-                let status = entry.listener.lock().unwrap().status();
+                let status = entry.listener.lock_or_recover().status();
                 Value::record(
                     nu_protocol::record! {
                         "id"          => Value::string(entry.id.clone(), span),

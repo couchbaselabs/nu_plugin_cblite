@@ -1,4 +1,5 @@
 use crate::context::CblContext;
+use crate::sync_ext::LockExt;
 use nu_protocol::{LabeledError, ShellError, Span};
 use std::path::Path;
 
@@ -7,10 +8,10 @@ pub fn substitute_context_placeholders(query: &str, context: &CblContext) -> Str
 
     // Get current scope and collection from the active database's info
     let (current_scope, current_collection) = {
-        if let Some(active_db_name) = &*context.active.lock().unwrap() {
+        if let Some(active_db_name) = &*context.active.lock_or_recover() {
             if let Some(db_info) = context.registered_databases.get(active_db_name) {
-                let scope = db_info.active_scope.lock().unwrap().clone();
-                let collection = db_info.active_collection.lock().unwrap().clone();
+                let scope = db_info.active_scope.lock_or_recover().clone();
+                let collection = db_info.active_collection.lock_or_recover().clone();
                 (scope, collection)
             } else {
                 (None, None)

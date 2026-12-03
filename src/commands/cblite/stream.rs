@@ -1,4 +1,5 @@
 use crate::CouchbaseLitePlugin;
+use crate::sync_ext::LockExt;
 use nu_plugin::{EngineInterface, EvaluatedCall, PluginCommand};
 use nu_protocol::{
     Category, LabeledError, PipelineData, Signature, Spanned, SyntaxShape, Type, Value,
@@ -123,7 +124,7 @@ impl PluginCommand for PauseStream {
         _input: PipelineData,
     ) -> Result<PipelineData, LabeledError> {
         let ctx = plugin.get_context();
-        let mut paused = ctx.paused.lock().unwrap();
+        let mut paused = ctx.paused.lock_or_recover();
         *paused = true;
         eprintln!("⏸ Stream paused");
 
@@ -159,7 +160,7 @@ impl PluginCommand for ResumeStream {
         _input: PipelineData,
     ) -> Result<PipelineData, LabeledError> {
         let ctx = plugin.get_context();
-        let mut paused = ctx.paused.lock().unwrap();
+        let mut paused = ctx.paused.lock_or_recover();
         *paused = false;
         eprintln!("▶ Stream resumed");
 

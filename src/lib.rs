@@ -12,6 +12,12 @@
     ambiguous_glob_reexports,
     dead_code
 )]
+// Without the `enterprise` feature, code that only the enterprise build uses (encryption keys, the
+// vector-search extension path) looks unused.
+#![cfg_attr(
+    not(feature = "enterprise"),
+    allow(unused_imports, unused_variables, clippy::unnecessary_lazy_evaluations)
+)]
 
 #[cfg(feature = "enterprise")]
 pub mod active_listener;
@@ -30,10 +36,12 @@ mod listener_security;
 mod model_io;
 mod ops;
 mod paths;
+pub mod sync_ext;
 mod sync_info;
 
 use crate::commands::*;
 use crate::context::CblContext;
+use crate::sync_ext::LockExt;
 // Plugin operation modules
 use nu_plugin::Plugin;
 use std::collections::HashMap;
@@ -43,11 +51,6 @@ use std::sync::{Arc, Mutex, MutexGuard};
 pub struct CouchbaseLitePlugin {
     pub(crate) context: Arc<Mutex<CblContext>>,
 }
-
-// Implement Send manually since we control the synchronization
-// The underlying Database is not thread-safe, but we ensure thread-safe access
-// through Arc<Mutex<>> at the plugin level
-unsafe impl Send for CouchbaseLitePlugin {}
 
 impl Plugin for CouchbaseLitePlugin {
     fn version(&self) -> String {
@@ -187,11 +190,11 @@ impl CouchbaseLitePlugin {
     }
 
     pub fn get_context(&self) -> MutexGuard<'_, CblContext> {
-        self.context.lock().unwrap()
+        self.context.lock_or_recover()
     }
 
     pub fn get_context_mut(&self) -> MutexGuard<'_, CblContext> {
-        self.context.lock().unwrap()
+        self.context.lock_or_recover()
     }
 
     pub fn get_plugin_status(&self) -> bool {

@@ -12,9 +12,7 @@
 use proc_macro::TokenStream;
 use proc_macro2::{Ident, Literal, Span, TokenStream as TS};
 use quote::{format_ident, quote};
-use syn::{
-    Expr, ExprLit, ExprMacro, Lit, LitBool, LitStr, Macro, Token, parse::Parse, parse_macro_input,
-};
+use syn::{Expr, ExprLit, ExprMacro, Lit, Macro, Token, parse::Parse, parse_macro_input};
 
 use openapiv3::{OpenAPI, Operation, Parameter, PathItem, ReferenceOr};
 use syn::parse::ParseStream;
@@ -204,14 +202,14 @@ fn build_from_openapi(openapi: &OpenAPI, public: bool) -> TS {
                 } else {
                     false
                 };
-                if (!exclude) {
+                if !exclude {
                     gen_command(path, method, op, &mut structs, &mut impls, &mut ctor);
                 }
             }
         }
     }
 
-    let context_literal = if (public) {
+    let context_literal = if public {
         quote! { let syncs = context.get_registered_public_syncs(); }
     } else {
         quote! { let syncs = context.get_registered_admin_syncs(); }
@@ -378,7 +376,7 @@ fn gen_command(
     let struct_name = if let Some(id) = &op.operation_id {
         format!("{}Command", to_pascal_case(id))
     } else {
-        let clean = path.replace('/', "_").replace('{', "").replace('}', "");
+        let clean = path.replace('/', "_").replace(['{', '}'], "");
         format!("{}{}Command", method.to_uppercase(), to_pascal_case(&clean))
     };
     let cmd_ident = format_ident!("{}", struct_name);
@@ -393,8 +391,7 @@ fn gen_command(
     } else {
         let clean = path
             .replace('/', " ")
-            .replace('{', "")
-            .replace('}', "")
+            .replace(['{', '}'], "")
             .trim()
             .to_string();
         format!("{} {}", method.to_lowercase(), clean.to_lowercase())
@@ -554,42 +551,42 @@ fn gen_extractions(op: &Operation) -> TS {
 
     // required path (positional)
     for p in &op.parameters {
-        if let ReferenceOr::Item(p) = p {
-            if let Parameter::Path { .. } = p {
-                let data = p.parameter_data_ref();
-                if data.required {
-                    let var = safe_ident_from_param(&data.name);
-                    let nm_lit = Literal::string(&data.name);
-                    let i = syn::Index::from(idx);
-                    out.push(quote! {
-                        let #var = call.req::<String>(#i)
-                            .map_err(|e| nu_protocol::LabeledError::new(
-                                format!("Missing required parameter '{}': {}", #nm_lit, e)
-                            ))?;
-                    });
-                    idx += 1;
-                }
+        if let ReferenceOr::Item(p) = p
+            && let Parameter::Path { .. } = p
+        {
+            let data = p.parameter_data_ref();
+            if data.required {
+                let var = safe_ident_from_param(&data.name);
+                let nm_lit = Literal::string(&data.name);
+                let i = syn::Index::from(idx);
+                out.push(quote! {
+                    let #var = call.req::<String>(#i)
+                        .map_err(|e| nu_protocol::LabeledError::new(
+                            format!("Missing required parameter '{}': {}", #nm_lit, e)
+                        ))?;
+                });
+                idx += 1;
             }
         }
     }
 
     // required non-path (positional)
     for p in &op.parameters {
-        if let ReferenceOr::Item(p) = p {
-            if !matches!(p, Parameter::Path { .. }) {
-                let data = p.parameter_data_ref();
-                if data.required {
-                    let var = safe_ident_from_param(&data.name);
-                    let nm_lit = Literal::string(&data.name);
-                    let i = syn::Index::from(idx);
-                    out.push(quote! {
-                        let #var = call.req::<String>(#i)
-                            .map_err(|e| nu_protocol::LabeledError::new(
-                                format!("Missing required parameter '{}': {}", #nm_lit, e)
-                            ))?;
-                    });
-                    idx += 1;
-                }
+        if let ReferenceOr::Item(p) = p
+            && !matches!(p, Parameter::Path { .. })
+        {
+            let data = p.parameter_data_ref();
+            if data.required {
+                let var = safe_ident_from_param(&data.name);
+                let nm_lit = Literal::string(&data.name);
+                let i = syn::Index::from(idx);
+                out.push(quote! {
+                    let #var = call.req::<String>(#i)
+                        .map_err(|e| nu_protocol::LabeledError::new(
+                            format!("Missing required parameter '{}': {}", #nm_lit, e)
+                        ))?;
+                });
+                idx += 1;
             }
         }
     }
@@ -646,10 +643,10 @@ fn gen_url_expr(path: &str, op: &Operation) -> TS {
     // collect path params
     let mut path_params: Vec<String> = vec![];
     for p in &op.parameters {
-        if let ReferenceOr::Item(p) = p {
-            if let Parameter::Path { .. } = p {
-                path_params.push(p.parameter_data_ref().name.clone());
-            }
+        if let ReferenceOr::Item(p) = p
+            && let Parameter::Path { .. } = p
+        {
+            path_params.push(p.parameter_data_ref().name.clone());
         }
     }
 
@@ -675,20 +672,20 @@ fn gen_url_expr(path: &str, op: &Operation) -> TS {
 fn gen_query_params(op: &Operation) -> TS {
     let mut lines: Vec<TS> = vec![];
     for p in &op.parameters {
-        if let ReferenceOr::Item(p) = p {
-            if let Parameter::Query { .. } = p {
-                let data = p.parameter_data_ref();
-                let var = safe_ident_from_param(&data.name);
-                let nm_lit = Literal::string(&data.name);
-                if data.required {
-                    lines.push(quote! { request = request.query(&[(#nm_lit, &#var)]); });
-                } else {
-                    lines.push(quote! {
-                        if let Some(ref val) = #var {
-                            request = request.query(&[(#nm_lit, val)]);
-                        }
-                    });
-                }
+        if let ReferenceOr::Item(p) = p
+            && let Parameter::Query { .. } = p
+        {
+            let data = p.parameter_data_ref();
+            let var = safe_ident_from_param(&data.name);
+            let nm_lit = Literal::string(&data.name);
+            if data.required {
+                lines.push(quote! { request = request.query(&[(#nm_lit, &#var)]); });
+            } else {
+                lines.push(quote! {
+                    if let Some(ref val) = #var {
+                        request = request.query(&[(#nm_lit, val)]);
+                    }
+                });
             }
         }
     }
@@ -699,27 +696,27 @@ fn gen_header_params(op: &Operation) -> TS {
     let mut lines: Vec<TS> =
         vec![quote! { request = request.header("User-Agent", get_default_user_agent()); }];
     for p in &op.parameters {
-        if let ReferenceOr::Item(p) = p {
-            if let Parameter::Header { .. } = p {
-                let data = p.parameter_data_ref();
-                let var = safe_ident_from_param(&data.name);
-                let nm_lit = Literal::string(&data.name);
-                if data.required {
-                    lines.push(quote! { request = request.header(#nm_lit, &#var); });
-                } else {
-                    lines.push(quote! {
-                        if let Some(ref val) = #var {
-                            request = request.header(#nm_lit, val);
-                        }
-                    });
-                }
+        if let ReferenceOr::Item(p) = p
+            && let Parameter::Header { .. } = p
+        {
+            let data = p.parameter_data_ref();
+            let var = safe_ident_from_param(&data.name);
+            let nm_lit = Literal::string(&data.name);
+            if data.required {
+                lines.push(quote! { request = request.header(#nm_lit, &#var); });
+            } else {
+                lines.push(quote! {
+                    if let Some(ref val) = #var {
+                        request = request.header(#nm_lit, val);
+                    }
+                });
             }
         }
     }
     quote! { #( #lines )* }
 }
 
-fn gen_body_apply(op: &Operation, method: &str, schema_lit: Option<Literal>) -> TS {
+fn gen_body_apply(op: &Operation, _method: &str, schema_lit: Option<Literal>) -> TS {
     let has_schema = schema_lit.is_some();
     let (required, ct) = request_body_req_and_ct(op);
     let json_validation_block = if has_schema {
@@ -784,14 +781,8 @@ fn gen_body_apply(op: &Operation, method: &str, schema_lit: Option<Literal>) -> 
                 request = request.header("Content-Type", #other).body(body);
             }
         },
-        _ => {
-            let m = method.to_uppercase();
-            if matches!(m.as_str(), "POST" | "PUT" | "PATCH") {
-                quote! {}
-            } else {
-                quote! {}
-            }
-        }
+        // No body declared: nothing to send, whatever the method.
+        _ => quote! {},
     }
 }
 
@@ -836,7 +827,7 @@ fn to_kebab_case(s: &str) -> String {
     s.chars()
         .map(|c| {
             if c.is_alphanumeric() || c == '-' {
-                c.to_ascii_lowercase() as char
+                c.to_ascii_lowercase()
             } else {
                 '-'
             }

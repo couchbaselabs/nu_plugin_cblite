@@ -5,6 +5,7 @@
 //!   - `QueryIndex::begin_update` + `IndexUpdater` for lazy index population
 //!   - `APPROX_VECTOR_DISTANCE` N1QL for similarity search
 
+use crate::sync_ext::LockExt;
 use couchbase_lite::{DistanceMetric, IndexUpdater, VectorEncoding, VectorIndexConfiguration};
 use nu_protocol::{LabeledError, PipelineData, Span, Value};
 
@@ -615,14 +616,12 @@ fn get_database_scope_collection_with_params(
         if let Some(db_info) = context.registered_databases.get(name) {
             let s = db_info
                 .active_scope
-                .lock()
-                .unwrap()
+                .lock_or_recover()
                 .clone()
                 .unwrap_or_else(|| "_default".to_string());
             let c = db_info
                 .active_collection
-                .lock()
-                .unwrap()
+                .lock_or_recover()
                 .clone()
                 .unwrap_or_else(|| "_default".to_string());
             (s, c)
@@ -635,14 +634,12 @@ fn get_database_scope_collection_with_params(
             if let Some(db_info) = context.registered_databases.get(&active_name) {
                 let s = db_info
                     .active_scope
-                    .lock()
-                    .unwrap()
+                    .lock_or_recover()
                     .clone()
                     .unwrap_or_else(|| "_default".to_string());
                 let c = db_info
                     .active_collection
-                    .lock()
-                    .unwrap()
+                    .lock_or_recover()
                     .clone()
                     .unwrap_or_else(|| "_default".to_string());
                 (s, c)
@@ -673,8 +670,8 @@ fn get_database_scope_collection(
     let (scope_name, collection_name) = {
         if let Some(active_db_name) = &context.get_active() {
             if let Some(db_info) = context.get_registered_databases().get(active_db_name) {
-                let scope = db_info.active_scope.lock().unwrap().clone();
-                let collection = db_info.active_collection.lock().unwrap().clone();
+                let scope = db_info.active_scope.lock_or_recover().clone();
+                let collection = db_info.active_collection.lock_or_recover().clone();
                 (scope, collection)
             } else {
                 (None, None)

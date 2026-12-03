@@ -43,6 +43,16 @@ jobs:
           key: ${{ runner.os }}-cargo-cbl${{ env.CBL_VERSION }}-${{ hashFiles('**/Cargo.lock') }}
           restore-keys: ${{ runner.os }}-cargo-cbl${{ env.CBL_VERSION }}-
 
+      # Formatting and lints are a gate: the code is rustfmt-formatted and clippy-clean, keep it so.
+      - name: cargo fmt --check
+        run: cargo fmt --all -- --check
+
+      - name: cargo clippy (community)
+        run: cargo clippy --all-targets -- -D warnings
+
+      - name: cargo clippy (enterprise)
+        run: cargo clippy --all-targets --features enterprise -- -D warnings
+
       - name: cargo test
         id: cargo-test
         continue-on-error: true

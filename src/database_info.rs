@@ -1,3 +1,4 @@
+use crate::sync_ext::LockExt;
 use serde::{Deserialize, Serialize};
 use std::sync::Mutex;
 
@@ -16,8 +17,8 @@ impl Clone for DatabaseInfo {
             name: self.name.clone(),
             path: self.path.clone(),
             encryption_key: self.encryption_key.clone(),
-            active_scope: Mutex::new(self.active_scope.lock().unwrap().clone()),
-            active_collection: Mutex::new(self.active_collection.lock().unwrap().clone()),
+            active_scope: Mutex::new(self.active_scope.lock_or_recover().clone()),
+            active_collection: Mutex::new(self.active_collection.lock_or_recover().clone()),
         }
     }
 }
@@ -34,18 +35,18 @@ impl DatabaseInfo {
     }
 
     pub fn get_active_scope(&self) -> Option<String> {
-        self.active_scope.lock().unwrap().clone()
+        self.active_scope.lock_or_recover().clone()
     }
 
     pub fn get_active_collection(&self) -> Option<String> {
-        self.active_collection.lock().unwrap().clone()
+        self.active_collection.lock_or_recover().clone()
     }
 
     pub fn set_active_scope(&self, scope: Option<String>) {
-        *self.active_scope.lock().unwrap() = scope;
+        *self.active_scope.lock_or_recover() = scope;
     }
 
     pub fn set_active_collection(&self, collection: Option<String>) {
-        *self.active_collection.lock().unwrap() = collection;
+        *self.active_collection.lock_or_recover() = collection;
     }
 }

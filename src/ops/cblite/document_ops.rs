@@ -3,6 +3,7 @@
 //! This module handles all document-related operations including CRUD operations
 //! (Create, Read, Update, Delete) and document listing.
 
+use crate::sync_ext::LockExt;
 use couchbase_lite::{
     Database, DatabaseConfiguration, Document, EncryptionAlgorithm, EncryptionKey, FleeceReference,
 };
@@ -222,8 +223,8 @@ impl DocumentOperations {
         if let Some(active_db_name) = &context.get_active()
             && let Some(db_info) = context.get_registered_databases().get(active_db_name)
             && let (Some(_scope), Some(_collection)) = (
-                &*db_info.active_scope.lock().unwrap(),
-                &*db_info.active_collection.lock().unwrap(),
+                &*db_info.active_scope.lock_or_recover(),
+                &*db_info.active_collection.lock_or_recover(),
             )
         {
             // For now, use simple query - collections may not be fully supported

@@ -3,6 +3,7 @@
 //! This module handles operations related to creating and deleting collections
 //! within database scopes.
 
+use crate::sync_ext::LockExt;
 use nu_protocol::{LabeledError, PipelineData, Span, Value};
 
 use crate::context::CblContext;
@@ -83,7 +84,7 @@ impl CollectionOperations {
         let scope_name = {
             if let Some(active_db_name) = &context.get_active() {
                 if let Some(db_info) = context.get_registered_databases().get(active_db_name) {
-                    db_info.active_scope.lock().unwrap().clone()
+                    db_info.active_scope.lock_or_recover().clone()
                 } else {
                     None
                 }

@@ -1,3 +1,4 @@
+use crate::sync_ext::LockExt;
 use couchbase_lite::index::{ArrayIndexConfiguration, ValueIndexConfiguration};
 use nu_protocol::{LabeledError, PipelineData, Span};
 
@@ -417,8 +418,8 @@ impl IndexOperations {
         let (scope_name, collection_name) = {
             if let Some(active_db_name) = &context.get_active() {
                 if let Some(db_info) = context.get_registered_databases().get(active_db_name) {
-                    let scope = db_info.active_scope.lock().unwrap().clone();
-                    let collection = db_info.active_collection.lock().unwrap().clone();
+                    let scope = db_info.active_scope.lock_or_recover().clone();
+                    let collection = db_info.active_collection.lock_or_recover().clone();
                     (scope, collection)
                 } else {
                     (None, None)

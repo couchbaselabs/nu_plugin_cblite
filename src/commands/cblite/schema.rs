@@ -3,6 +3,7 @@
 //! This module provides commands for exporting and importing database schemas.
 
 use crate::CouchbaseLitePlugin;
+use crate::sync_ext::LockExt;
 use nu_plugin::{EngineInterface, EvaluatedCall, PluginCommand};
 use nu_protocol::{Category, Example, LabeledError, PipelineData, Signature, SyntaxShape, Value};
 
@@ -26,7 +27,12 @@ pub struct ScopeData {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CollectionData {
     pub name: String,
+    /// Index definitions to create on import. Couchbase Lite does not expose the definition of an
+    /// existing index, so an export leaves this empty; write entries by hand to have them created.
     pub indexes: Vec<IndexData>,
+    /// Names of the indexes the collection had at export time (information only, ignored on import).
+    #[serde(default)]
+    pub index_names: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -102,7 +108,7 @@ impl PluginCommand for CblSchemaExport {
         call: &EvaluatedCall,
         _input: PipelineData,
     ) -> Result<PipelineData, LabeledError> {
-        let context = plugin.context.lock().unwrap();
+        let context = plugin.context.lock_or_recover();
         let database = context.get_active_database().ok_or_else(|| {
             LabeledError::new("No active database")
                 .with_label("Use 'cbl cbm use <name>' to select a database", call.head)
@@ -311,19 +317,25 @@ fn collect_schema_data(
         let mut collections_data = Vec::new();
 
         for collection_name in collections {
-            // Get indexes for this collection - using get_index_names from collection
-            // For now, we'll create basic index data structure
-            // In a real implementation, you would get actual index information
-            let indexes_data = vec![IndexData {
-                name: "default_index".to_string(),   // Placeholder
-                expression: "[\".id\"]".to_string(), // Placeholder
-                condition: None,
-                index_type: "value".to_string(),
-            }];
+            // Couchbase Lite only gives the names of the indexes, not their definitions.
+            let index_names = database
+                .scope(scope_name.clone())
+                .ok()
+                .flatten()
+                .and_then(|scope| scope.collection(collection_name.clone()).ok().flatten())
+                .and_then(|collection| collection.get_index_names().ok())
+                .map(|names| {
+                    (&names)
+                        .into_iter()
+                        .filter_map(|v| v.as_string().map(str::to_string))
+                        .collect::<Vec<_>>()
+                })
+                .unwrap_or_default();
 
             collections_data.push(CollectionData {
                 name: collection_name,
-                indexes: indexes_data,
+                indexes: Vec::new(),
+                index_names,
             });
         }
 
@@ -409,11 +421,11 @@ fn get_database_for_import(
     // If database name is provided, try to use it
     if let Some(db_name) = database_name {
         // Check if database is registered
-        let context = plugin.context.lock().unwrap();
+        let context = plugin.context.lock_or_recover();
         if let Some(_db_info) = context.get_registered_databases().get(&db_name) {
             // Database is registered, use it
             drop(context);
-            let mut plugin_context = plugin.context.lock().unwrap();
+            let mut plugin_context = plugin.context.lock_or_recover();
             plugin_context.use_database(&db_name).map_err(|e| {
                 LabeledError::new("Failed to use specified database")
                     .with_label(format!("Database error: {}", e), span)
@@ -427,7 +439,7 @@ fn get_database_for_import(
             // Database is not registered, but we have a path
             if let Some(path) = db_path {
                 drop(context);
-                let mut _plugin_context = plugin.context.lock().unwrap();
+                let mut _plugin_context = plugin.context.lock_or_recover();
 
                 // Create database configuration
                 let config = couchbase_lite::DatabaseConfiguration {
@@ -466,7 +478,7 @@ fn get_database_for_import(
         }
     } else {
         // No database name provided, use active database
-        let context = plugin.context.lock().unwrap();
+        let context = plugin.context.lock_or_recover();
         context.get_active_database().ok_or_else(|| {
             LabeledError::new("No active database")
                 .with_label("Use 'cbl cbm use <name>' to select a database", span)

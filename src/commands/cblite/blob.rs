@@ -4,6 +4,7 @@
 
 use crate::CouchbaseLitePlugin;
 use crate::ops::blob_ops::BlobOperations;
+use crate::sync_ext::LockExt;
 use nu_plugin::{EngineInterface, EvaluatedCall, PluginCommand};
 use nu_protocol::{Category, LabeledError, PipelineData, Signature, SyntaxShape, Type};
 use std::path::Path;
@@ -76,7 +77,7 @@ impl PluginCommand for CBLBlobInfo {
         let scope = call.get_flag::<String>("scope")?;
         let collection = call.get_flag::<String>("collection")?;
 
-        let context = plugin.context.lock().unwrap();
+        let context = plugin.context.lock_or_recover();
         BlobOperations::get_blob_info_with_params(
             &context,
             document_id,
@@ -171,7 +172,7 @@ impl PluginCommand for CBLCreateBlob {
             );
         }
 
-        let context = plugin.context.lock().unwrap();
+        let context = plugin.context.lock_or_recover();
         BlobOperations::create_blob_from_file_with_params(
             &context,
             document_id,
@@ -256,7 +257,7 @@ impl PluginCommand for CBLDeleteBlob {
         let scope = call.get_flag::<String>("scope")?;
         let collection = call.get_flag::<String>("collection")?;
 
-        let context = plugin.context.lock().unwrap();
+        let context = plugin.context.lock_or_recover();
         BlobOperations::delete_blob_with_params(
             &context,
             document_id,
