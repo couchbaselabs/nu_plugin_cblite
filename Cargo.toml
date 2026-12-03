@@ -47,10 +47,11 @@ nu-protocol = "0.117.0"
 nu-json = "0.117.0"
 log = { version = "0.4.22", features = ["max_level_trace"]}
 tract-onnx = { version = "0.21", optional = true }
-# LiteRT bindings (the Windows bindings need the fix of e92c16f: the DLL is built with MSVC, and the
-# layout of LiteRtLayout, which holds the shape of a tensor, differs there)
-litert = { git = "https://github.com/ldoguin/tauri-plugin-litert", rev = "e92c16f", optional = true }
-litert-sys = { git = "https://github.com/ldoguin/tauri-plugin-litert", rev = "e92c16f", optional = true }
+# LiteRT bindings: upstream offbit-ai/LiteRT 0.2.1 plus the Windows fix, in our fork (the DLL is built
+# with MSVC, and the layout of LiteRtLayout, which holds the shape of a tensor, differs there; see the
+# CHANGELOG of the fork)
+litert = { git = "https://github.com/ldoguin/litert-rs", tag = "v0.2.1-cbl.1", optional = true }
+litert-sys = { git = "https://github.com/ldoguin/litert-rs", tag = "v0.2.1-cbl.1", optional = true }
 # Text tokenizer (Hugging Face tokenizer.json) of the local text embedders: `cbl embedder`, `cbl embed`
 tokenizers = { version = "0.21", default-features = false, features = ["onig"], optional = true }
 # the map type of the tokenizers' vocabularies
