@@ -14,7 +14,7 @@ fn main() {
 
     // Copy the CBL runtime library to target/<profile>/libs/ so it ships alongside the binary.
     // The couchbase-lite-rust crate handles linking; we only need to stage the file for deployment.
-    if target_os == "linux" || target_os == "macos" {
+    if target_os == "linux" || target_os == "macos" || target_os == "windows" {
         copy_cbl_runtime(&target_os);
     }
 
@@ -70,7 +70,12 @@ fn copy_cbl_runtime(target_os: &str) {
         None => return,
     };
 
-    let libs_dir = profile_dir.join("libs");
+    // Windows has no rpath: the DLL must sit next to the binary. Linux and macOS use libs/.
+    let libs_dir = if target_os == "windows" {
+        profile_dir.clone()
+    } else {
+        profile_dir.join("libs")
+    };
     if fs::create_dir_all(&libs_dir).is_err() {
         return;
     }
@@ -141,6 +146,7 @@ fn find_in_build_output(profile_dir: &Path, target_os: &str) -> Option<PathBuf> 
 fn is_versioned_cbl_lib(name: &str, target_os: &str) -> bool {
     let is_major = |v: &str| !v.is_empty() && v.chars().all(|c| c.is_ascii_digit());
     match target_os {
+        "windows" => name == "cblite.dll",
         "macos" => name
             .strip_prefix("libcblite.")
             .and_then(|r| r.strip_suffix(".dylib"))

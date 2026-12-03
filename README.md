@@ -405,9 +405,11 @@ All commands support both `--sync <name>` for registered connections and direct 
 
 ### Prerequisites
 
-- Rust 1.70+
-- Nushell 0.97+
-- System dependencies: `libssl-dev`, `pkg-config`
+- Rust 1.97.1 or later (the `nu-plugin` 0.117 crates need it)
+- Nushell 0.117 (the version the plugin is built for; a plugin and its Nushell must match)
+- System dependencies: `libssl-dev`, `pkg-config`, and `clang`/`libclang` (bindgen)
+- Windows: the `x86_64-pc-windows-gnu` toolchain (MinGW). The MSVC target isn't supported yet: the
+  `couchbase-lite-rust` crate has no libraries for it
 
 ### Development Setup
 
@@ -496,6 +498,51 @@ The GitHub Actions workflow automatically:
 - **Relative rpath** ensures portability across deployment locations
 - **Optimized Docker layers** for faster builds and smaller images
 - **Multi-stage builds** reduce final image size
+
+### Embedding models
+
+Measured with [examples/04-embedding-benchmark.nu](examples/04-embedding-benchmark.nu) on a release build
+(`cargo build --release --features litert`), Windows 11, CPU only, on the example's 18 questions.
+`ms/text` is the mean time to embed one text; your texts and machine will differ, so run the benchmark
+on yours.
+
+| model | runtime | recall@1 | mrr | ms/text | dimensions |
+|-|-|-|-|-|-|
+| Granite Embedding 311M (int8) | LiteRT | 0.94 | 0.97 | 841 | 768 |
+| EmbeddingGemma 300M | LiteRT | 0.94 | 0.96 | 870 | 768 |
+| all-MiniLM-L6-v2 | ONNX (tract) | 0.72 | 0.84 | 137 | 384 |
+| MediaPipe BERT embedder | LiteRT | 0.11 | 0.30 | 35 | 512 |
+| offline stand-in (hashed words) | built in | 0.44 | 0.62 | 3 | 128 |
+
+The MediaPipe model is small and fast but ranks poorly: use it to try things out, not for search.
+
+## Known limits
+
+- **Enterprise edition.** Vector indexes, `PREDICTION()`, the model commands and the embedders need
+  the enterprise feature (`--features enterprise`) and, for vector search, the Couchbase Lite Vector
+  Search extension, a separate download (`CBLITE_VECTOR_SEARCH_PATH`).
+- **`.tflite` in `PREDICTION()`** takes one float32 input. The embedders (`cbl embedder register`)
+  take one to three inputs (ids, mask, segment ids, or a single text input), matched by name.
+- **Plugins are stopped when idle.** Nushell stops a plugin after 10 seconds without a call
+  (`plugin_gc`), and what it held in memory goes with it: loaded embedders and registered models.
+  Turn it off for this plugin with
+  `$env.config.plugin_gc.plugins.cbl.enabled = false`; the examples' `setup` does it.
+- **Vector search has no filter.** `cbl vector search` returns the nearest neighbours of the whole
+  index; to restrict them (to one conversation, say) take more than you need and filter afterwards, as
+  [examples/05-a2a](examples/05-a2a/agent.nu) does.
+- **LiteRT logs on stderr.** It prints a few `INFO` and `WARNING` lines (no NPU or GPU accelerator was
+  found, the model runs on the CPU). They are harmless, and the plugin's attempt to lower the log level
+  has no effect.
+- **Tokenizers.** The text embedders read a Hugging Face `tokenizer.json` (or the WordPiece vocabulary
+  attached to a MediaPipe `.tflite`): a model that comes with only a SentencePiece `.model` file needs a
+  `tokenizer.json` made from it.
+- **Platforms tested:** Windows 11 (gnu toolchain) and Ubuntu x86_64 (WSL), with the enterprise edition
+  and `--features litert`: the unit tests, the integration suite and examples 1, 2, 4 and 5. macOS is
+  not tested.
+- **LiteRT bindings come from a fork** ([ldoguin/litert-rs](https://github.com/ldoguin/litert-rs),
+  tag `v0.2.1-cbl.1`): upstream 0.2.1 with the Windows bindings fixed for the MSVC-built runtime.
+- **Running `cargo test` on Linux** with `--features litert` needs the libraries that `build.rs` stages in
+  `target/debug/libs` on the library path: `LD_LIBRARY_PATH=$PWD/target/debug/libs cargo test --features litert`.
 
 ## Troubleshooting
 
