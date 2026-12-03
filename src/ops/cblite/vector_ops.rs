@@ -658,36 +658,6 @@ fn get_database_scope_collection_with_params(
     Ok((database, scope_name, collection_name))
 }
 
-fn get_database_scope_collection(
-    context: &CblContext,
-    span: Span,
-) -> Result<(couchbase_lite::Database, String, String), LabeledError> {
-    let database = context.get_active_database().ok_or_else(|| {
-        LabeledError::new("No active database")
-            .with_label("Use 'cbl-cbm use <name>' to select a database", span)
-    })?;
-
-    let (scope_name, collection_name) = {
-        if let Some(active_db_name) = &context.get_active() {
-            if let Some(db_info) = context.get_registered_databases().get(active_db_name) {
-                let scope = db_info.active_scope.lock_or_recover().clone();
-                let collection = db_info.active_collection.lock_or_recover().clone();
-                (scope, collection)
-            } else {
-                (None, None)
-            }
-        } else {
-            (None, None)
-        }
-    };
-
-    Ok((
-        database,
-        scope_name.unwrap_or_else(|| "_default".to_string()),
-        collection_name.unwrap_or_else(|| "_default".to_string()),
-    ))
-}
-
 fn parse_metric(metric: Option<&str>, span: Span) -> Result<DistanceMetric, LabeledError> {
     match metric.unwrap_or("euclidean_squared") {
         "euclidean" => Ok(DistanceMetric::Euclidean),

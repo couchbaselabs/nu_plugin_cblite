@@ -4,7 +4,6 @@ use serde::{Deserialize, Serialize};
 use std::fmt::Debug;
 use std::path::PathBuf;
 use std::{fmt, fs};
-use toml::ser::Error;
 
 /// Holds the complete config in an aggregated manner.
 #[derive(Debug, Deserialize, Serialize)]
@@ -103,17 +102,9 @@ impl CBLSHConfig {
         toml::from_str(input)
     }
 
-    pub fn to_str(&self) -> Result<String, Error> {
-        toml::to_string(self)
-    }
-
     /// Returns the individual configurations for all the clusters configured.
     pub fn databases(&self) -> &Vec<CBLiteConfig> {
         &self.databases
-    }
-
-    pub fn databases_mut(&mut self) -> &mut Vec<CBLiteConfig> {
-        &mut self.databases
     }
 
     pub fn syncs(&self) -> &Vec<SyncConfig> {
@@ -307,61 +298,6 @@ impl Debug for SyncConfig {
     }
 }
 
-#[derive(Debug)]
-pub struct CBLiteConfigBuilder {
-    identifier: String,
-    path: String,
-    default_scope: Option<String>,
-    default_collection: Option<String>,
-    display_name: Option<String>,
-    encryption_key: Option<String>,
-}
-
-impl CBLiteConfigBuilder {
-    pub fn new(identifier: impl Into<String>, path: impl Into<String>) -> CBLiteConfigBuilder {
-        Self {
-            identifier: identifier.into(),
-            path: path.into(),
-            default_scope: None,
-            default_collection: None,
-            display_name: None,
-            encryption_key: None,
-        }
-    }
-
-    pub fn default_scope(mut self, scope: impl Into<Option<String>>) -> CBLiteConfigBuilder {
-        self.default_scope = scope.into();
-        self
-    }
-
-    pub fn default_collection(
-        mut self,
-        collection: impl Into<Option<String>>,
-    ) -> CBLiteConfigBuilder {
-        self.default_collection = collection.into();
-        self
-    }
-
-    pub fn encryption_key(
-        mut self,
-        encryption_key: impl Into<Option<String>>,
-    ) -> CBLiteConfigBuilder {
-        self.encryption_key = encryption_key.into();
-        self
-    }
-
-    pub fn build(self) -> CBLiteConfig {
-        CBLiteConfig {
-            identifier: self.identifier,
-            path: self.path,
-            default_scope: self.default_scope,
-            default_collection: self.default_collection,
-            display_name: self.display_name,
-            encryption_key: self.encryption_key,
-        }
-    }
-}
-
 #[derive(Debug, Deserialize, Serialize)]
 pub struct CBLiteConfig {
     identifier: String,
@@ -392,9 +328,6 @@ impl CBLiteConfig {
     pub fn default_collection(&self) -> Option<String> {
         self.default_collection.as_ref().cloned()
     }
-    pub fn display_name(&self) -> Option<String> {
-        self.display_name.clone()
-    }
 }
 
 #[derive(Deserialize, Serialize)]
@@ -412,58 +345,6 @@ impl Debug for CBLiteCredentials {
                 &self.password.clone().map(|_| "****".to_string()),
             )
             .finish()
-    }
-}
-
-impl CBLiteCredentials {
-    pub fn new(username: Option<String>, password: Option<String>) -> Self {
-        Self { username, password }
-    }
-}
-
-#[derive(Debug, Deserialize, Clone, Serialize)]
-pub struct ClusterTlsConfig {
-    #[serde(rename(deserialize = "tls-enabled", serialize = "tls-enabled"))]
-    #[serde(default = "default_as_true")]
-    enabled: bool,
-    #[serde(rename(deserialize = "tls-cert-path", serialize = "tls-cert-path"))]
-    cert_path: Option<String>,
-    #[serde(rename(
-        deserialize = "tls-accept-all-certs",
-        serialize = "tls-accept-all-certs"
-    ))]
-    #[serde(default)]
-    accept_all_certs: bool,
-}
-
-impl ClusterTlsConfig {
-    pub fn new(enabled: bool, cert_path: Option<String>, accept_all_certs: bool) -> Self {
-        Self {
-            enabled,
-            cert_path,
-            accept_all_certs,
-        }
-    }
-    pub fn enabled(&self) -> bool {
-        self.enabled
-    }
-
-    pub fn cert_path(&self) -> &Option<String> {
-        &self.cert_path
-    }
-
-    pub fn accept_all_certs(&self) -> bool {
-        self.accept_all_certs
-    }
-}
-
-impl Default for ClusterTlsConfig {
-    fn default() -> Self {
-        Self {
-            enabled: true,
-            cert_path: None,
-            accept_all_certs: false,
-        }
     }
 }
 
@@ -502,10 +383,6 @@ impl SyncCredentialsFromFile {
     fn identifier(&self) -> &str {
         self.identifier.as_ref()
     }
-}
-
-fn default_as_true() -> bool {
-    true
 }
 
 #[cfg(test)]

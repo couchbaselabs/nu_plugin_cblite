@@ -1,0 +1,43 @@
+# cargo-deny configuration: https://embarkstudios.github.io/cargo-deny/
+# Run with `cargo deny check` (advisories, licenses, bans, sources).
+#
+# NOTE: this file was written without being able to run cargo-deny on the project. The first CI run
+# may report a license or an advisory that is not listed here: add it below, or fix the dependency.
+
+[advisories]
+# The RustSec advisory database. Vulnerabilities and unmaintained crates are reported; to accept a
+# known one, list its id here with a reason.
+ignore = []
+
+[licenses]
+confidence-threshold = 0.8
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Unicode-3.0",
+    "Unicode-DFS-2016",
+    "Zlib",
+    "CC0-1.0",
+    "MPL-2.0",
+    "0BSD",
+    "BSL-1.0",
+    "OpenSSL",
+]
+
+[bans]
+# Several versions of a crate are common in a tree this size: warn, do not fail.
+multiple-versions = "warn"
+wildcards = "allow"
+
+[sources]
+unknown-registry = "deny"
+# Only the project's own forks are used as git dependencies (see Cargo.toml).
+unknown-git = "deny"
+allow-git = [
+    "https://github.com/ldoguin/couchbase-lite-rust",
+    "https://github.com/ldoguin/litert-rs",
+]

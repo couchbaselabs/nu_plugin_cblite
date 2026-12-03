@@ -3,7 +3,6 @@
 //! This module handles operations related to managing the current context,
 //! including scope and collection settings, and displaying current context.
 
-use crate::sync_ext::LockExt;
 use nu_protocol::{LabeledError, PipelineData, Span};
 
 use crate::context::CblContext;
@@ -59,49 +58,6 @@ impl ContextOperations {
             &format!("Current collection set to '{}'", collection),
             span,
         ))
-    }
-
-    /// Get current context information as a formatted string
-    pub fn get_context_summary(context: &CblContext) -> String {
-        let current_context = context.get_current_context();
-
-        if current_context.is_empty() {
-            "No active context".to_string()
-        } else {
-            let parts: Vec<String> = current_context
-                .into_iter()
-                .map(|(key, value)| format!("{}: {}", key, value))
-                .collect();
-            parts.join(", ")
-        }
-    }
-
-    /// Validate that the current context has all required components
-    pub fn validate_context(context: &CblContext, span: Span) -> Result<(), LabeledError> {
-        // Check if we have an active database
-        if context.get_active_database().is_none() {
-            return Err(LabeledError::new("No active database")
-                .with_label("Use 'cbl-cbm use <database>' to select a database", span));
-        }
-
-        // Check if we have an active scope
-        if let Some(active_db_name) = &context.get_active()
-            && let Some(db_info) = context.get_registered_databases().get(active_db_name)
-        {
-            let scope = db_info.active_scope.lock_or_recover();
-            if scope.is_none() {
-                return Err(LabeledError::new("No active scope")
-                    .with_label("Use 'cbl-cbm scope <name>' to set a scope", span));
-            }
-
-            let collection = db_info.active_collection.lock_or_recover();
-            if collection.is_none() {
-                return Err(LabeledError::new("No active collection")
-                    .with_label("Use 'cbl-cbm collection <name>' to set a collection", span));
-            }
-        }
-
-        Ok(())
     }
 }
 

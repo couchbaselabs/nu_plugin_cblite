@@ -390,58 +390,6 @@ impl PluginCommand for CbmEnvUseSync {
         r
     }
 }
-fn build_sync_info(
-    plugin: &CouchbaseLitePlugin,
-    call: &EvaluatedCall,
-) -> Result<(String, String, String), LabeledError> {
-    let (url, username, password) = if let Some(sync_name) = call.get_flag::<String>("sync")? {
-        // Use registered sync
-        let context = plugin.get_context();
-        let syncs = context.get_registered_admin_syncs();
-
-        let sync_info = syncs
-            .get(&sync_name)
-            .ok_or_else(|| LabeledError::new(format!("Sync '{}' not found", sync_name)))?;
-
-        let endpoint = sync_info.endpoint.clone();
-        let (user, pass) = sync_info.credentials().ok_or_else(|| {
-            LabeledError::new(format!("Sync '{}' missing credentials", sync_name))
-        })?;
-
-        (endpoint, user.to_string(), pass.to_string())
-    } else if let Some(url) = call.get_flag::<String>("endpoint")? {
-        // Use direct parameters
-        let username = call.get_flag::<String>("username")?.ok_or_else(|| {
-            LabeledError::new("Username is required when using direct connection")
-        })?;
-        let password = call.get_flag::<String>("password")?.ok_or_else(|| {
-            LabeledError::new("Password is required when using direct connection")
-        })?;
-
-        (url, username, password)
-    } else if let Some(sync_name) = plugin.get_context().get_active_sync() {
-        // Use registered sync
-        let context = plugin.get_context();
-        let syncs = context.get_registered_admin_syncs();
-
-        let sync_info = syncs
-            .get(&sync_name)
-            .ok_or_else(|| LabeledError::new(format!("Sync '{}' not found", sync_name)))?;
-
-        let endpoint = sync_info.endpoint.clone();
-        let (user, pass) = sync_info.credentials().ok_or_else(|| {
-            LabeledError::new(format!("Sync '{}' missing credentials", sync_name))
-        })?;
-
-        (endpoint, user.to_string(), pass.to_string())
-    } else {
-        return Err(LabeledError::new(
-            "No sync found, you should either pass a sync name, an endpoint/username/password triplet or have an active sync in context.",
-        ));
-    };
-    Ok((url, username, password))
-}
-
 /// Switch to a different database
 pub fn use_database(
     context: &mut CblContext,

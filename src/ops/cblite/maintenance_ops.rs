@@ -95,84 +95,6 @@ impl MaintenanceOperations {
             span,
         ))
     }
-
-    /// Get maintenance operation status.
-    ///
-    /// Maintenance operations run synchronously and complete before this plugin
-    /// returns a result. There are no background operations to report on.
-    pub fn get_maintenance_status(
-        _context: &CblContext,
-        span: Span,
-    ) -> Result<PipelineData, LabeledError> {
-        Ok(SuccessFormatter::simple(
-            "No active maintenance operations",
-            span,
-        ))
-    }
-
-    /// List available maintenance operations
-    pub fn list_maintenance_types(span: Span) -> Result<PipelineData, LabeledError> {
-        let maintenance_types = vec![
-            MaintenanceType::Compact,
-            MaintenanceType::Reindex,
-            MaintenanceType::IntegrityCheck,
-            MaintenanceType::Optimize,
-            MaintenanceType::FullOptimize,
-        ];
-
-        let mut records = Vec::new();
-        for mt in maintenance_types {
-            let record: Vec<(String, nu_protocol::Value)> = vec![
-                (
-                    "type".to_string(),
-                    nu_protocol::Value::string(format!("{:?}", mt).to_lowercase(), span),
-                ),
-                (
-                    "description".to_string(),
-                    nu_protocol::Value::string(mt.description(), span),
-                ),
-            ];
-            records.push(nu_protocol::Value::record(
-                nu_protocol::Record::from_iter(record),
-                span,
-            ));
-        }
-
-        Ok(PipelineData::Value(
-            nu_protocol::Value::list(records, span),
-            None,
-        ))
-    }
-
-    /// Validate maintenance type string
-    pub fn validate_maintenance_type(maintenance_type: &str) -> Result<(), LabeledError> {
-        MaintenanceType::from_string(maintenance_type)?;
-        Ok(())
-    }
-
-    /// Get recommended maintenance schedule based on database usage
-    pub fn get_maintenance_schedule(
-        _context: &CblContext,
-        span: Span,
-    ) -> Result<PipelineData, LabeledError> {
-        // This would analyze database usage patterns and suggest maintenance schedule
-        let recommendations = [
-            "Compact: Weekly (Sundays 2 AM)",
-            "Reindex: Monthly (1st of month 3 AM)",
-            "Integrity Check: Quarterly (1st of quarter 4 AM)",
-            "Optimize: As needed based on performance",
-        ];
-
-        let logs: Vec<nu_protocol::Value> = recommendations
-            .iter()
-            .map(|rec| nu_protocol::Value::string(rec.to_string(), span))
-            .collect();
-
-        Ok(PipelineData::Value(
-            nu_protocol::Value::list(logs, span),
-            None,
-        ))
-    }
 }
 
 #[cfg(test)]
@@ -236,12 +158,6 @@ mod tests {
     }
 
     #[test]
-    fn test_validate_maintenance_type() {
-        assert!(MaintenanceOperations::validate_maintenance_type("compact").is_ok());
-        assert!(MaintenanceOperations::validate_maintenance_type("invalid").is_err());
-    }
-
-    #[test]
     fn test_perform_maintenance_requires_database() {
         let context = CblContext::new(
             HashMap::new(),
@@ -263,17 +179,5 @@ mod tests {
 
         assert!(result.is_err());
         // Should fail because no active database is set
-    }
-
-    #[test]
-    fn test_list_maintenance_types() {
-        let result = MaintenanceOperations::list_maintenance_types(Span::unknown());
-        assert!(result.is_ok());
-
-        if let Ok(PipelineData::Value(value, _)) = result
-            && let nu_protocol::Value::List { vals, .. } = value
-        {
-            assert_eq!(vals.len(), 5); // Should have 5 maintenance types
-        }
     }
 }

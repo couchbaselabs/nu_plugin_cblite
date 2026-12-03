@@ -3,14 +3,11 @@
 //   one to one, and LabeledError is large by design (nushell's type).
 // - ambiguous_glob_reexports: the Sync Gateway / App Services modules are generated from OpenAPI
 //   specs, and several specs define the same command names.
-// - dead_code: a number of helpers in ops/ are not called yet (listed by `cargo clippy` without this
-//   line); delete them or wire them up before removing the allow.
 #![allow(
     clippy::too_many_arguments,
     clippy::result_large_err,
     clippy::type_complexity,
-    ambiguous_glob_reexports,
-    dead_code
+    ambiguous_glob_reexports
 )]
 // Without the `enterprise` feature, code that only the enterprise build uses (encryption keys, the
 // vector-search extension path) looks unused.

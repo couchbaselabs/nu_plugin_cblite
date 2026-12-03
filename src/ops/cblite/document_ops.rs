@@ -3,111 +3,12 @@
 //! This module handles all document-related operations including CRUD operations
 //! (Create, Read, Update, Delete) and document listing.
 
-use crate::sync_ext::LockExt;
-use couchbase_lite::{
-    Database, DatabaseConfiguration, Document, EncryptionAlgorithm, EncryptionKey, FleeceReference,
-};
+use couchbase_lite::{Document, FleeceReference};
 use nu_plugin::EngineInterface;
 use nu_protocol::{LabeledError, PipelineData, Span, Value};
-use std::path::Path;
 
 use crate::context::CblContext;
 use crate::ops::operations::{DatabaseConnection, SuccessFormatter};
-
-/// Open a database using the standard pattern used throughout the application
-///
-/// This function implements the default database opening logic that handles:
-/// 1. Opening a database with explicit name and path parameters
-/// 2. Opening a database with just a name (from registered databases)
-/// 3. Using the active database from context
-///
-/// Returns a Database instance or an error if no valid database can be opened.
-pub fn open_database(
-    context: &CblContext,
-    db_name: Option<String>,
-    db_path: Option<String>,
-    encryption_key: Option<String>,
-    span: Span,
-) -> Result<Database, LabeledError> {
-    let database = if let (Some(name), Some(path)) = (db_name.clone(), db_path.clone()) {
-        // Open database with explicit name and path
-        #[cfg(feature = "enterprise")]
-        let encryption_key = if let Some(key) = encryption_key {
-            EncryptionKey::new_from_password(EncryptionAlgorithm::AES256, key.as_str())
-        } else {
-            None
-        };
-
-        let db_path_obj = Path::new(&path);
-        let config = DatabaseConfiguration {
-            directory: db_path_obj,
-            #[cfg(feature = "enterprise")]
-            encryption_key,
-            #[cfg(not(feature = "enterprise"))]
-            encryption_key: None,
-        };
-        Database::open(&name, Some(config)).map_err(|e| {
-            LabeledError::new("Failed to open specified database")
-                .with_label(format!("Database error: {}", e), span)
-        })?
-    } else if let Some(name) = db_name {
-        // Open database with name from registered databases
-        let db_info = context
-            .get_registered_databases()
-            .get(name.as_str())
-            .ok_or_else(|| {
-                LabeledError::new("Database not found in registered databases").with_label(
-                    format!(
-                        "Database '{}' is not registered. Use 'cbl-cbm register' to register it.",
-                        name
-                    ),
-                    span,
-                )
-            })?;
-        let path = db_info.path.clone();
-        let registered_encryption_key = db_info.encryption_key.clone();
-
-        #[cfg(feature = "enterprise")]
-        let encryption_key = if let Some(key) = registered_encryption_key {
-            EncryptionKey::new_from_password(EncryptionAlgorithm::AES256, key.as_str())
-        } else {
-            None
-        };
-
-        let db_path_obj = Path::new(&path);
-        let config = DatabaseConfiguration {
-            directory: db_path_obj,
-            #[cfg(feature = "enterprise")]
-            encryption_key,
-            #[cfg(not(feature = "enterprise"))]
-            encryption_key: None,
-        };
-        Database::open(&name, Some(config)).map_err(|e| {
-            LabeledError::new("Failed to open specified database")
-                .with_label(format!("Database error: {}", e), span)
-        })?
-    } else {
-        // Use context database
-        context.get_active_database().ok_or_else(|| {
-            LabeledError::new("No active database in context").with_label(
-                "Provide database parameters or use 'cbl-cbm use <database>' to select a database",
-                span,
-            )
-        })?
-    };
-
-    Ok(database)
-}
-
-/// Convert CouchbaseLite errors to Nushell LabeledError
-pub fn cbl_error_to_labeled_error(
-    error: couchbase_lite::Error,
-    context: &str,
-    span: Span,
-) -> LabeledError {
-    LabeledError::new(format!("CouchbaseLite error in {}", context))
-        .with_label(format!("Database error: {}", error), span)
-}
 
 /// Document management operations
 pub struct DocumentOperations;
@@ -218,21 +119,6 @@ impl DocumentOperations {
             other => Ok(other),
         }
     }
-    /// Build appropriate query string based on current context
-    fn build_documents_query(context: &CblContext) -> String {
-        if let Some(active_db_name) = &context.get_active()
-            && let Some(db_info) = context.get_registered_databases().get(active_db_name)
-            && let (Some(_scope), Some(_collection)) = (
-                &*db_info.active_scope.lock_or_recover(),
-                &*db_info.active_collection.lock_or_recover(),
-            )
-        {
-            // For now, use simple query - collections may not be fully supported
-            return "SELECT _id, * FROM _default".to_string();
-        }
-        "SELECT _id, * FROM _default".to_string()
-    }
-
     /// Execute documents query and return results
     fn execute_documents_query(
         database: couchbase_lite::Database,

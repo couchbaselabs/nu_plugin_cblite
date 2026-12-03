@@ -16,152 +16,21 @@ use couchbase_lite::{
 #[cfg(feature = "enterprise")]
 use couchbase_lite::{ListenerConfiguration, UrlEndpointListener};
 use nu_plugin::{EngineInterface, EvaluatedCall};
-use nu_protocol::{LabeledError, PipelineData, ShellError, Span, Value};
+use nu_protocol::{LabeledError, PipelineData, Span, Value};
 use std::collections::HashMap;
-use std::io::{Write, stdout};
+use std::io::Write;
 use std::path::Path;
 use std::sync::{Arc, Mutex, mpsc};
 use std::thread;
 use std::time::{Duration, SystemTime};
 
-use crossterm::event::{
-    DisableBracketedPaste, DisableFocusChange, DisableMouseCapture, EnableBracketedPaste,
-    EnableMouseCapture,
-};
 use log::info;
 use std::io::stderr;
 
-/// Terminal management
-
-#[derive(Clone)]
-struct EventTypeFilter {
-    listen_focus: bool,
-    listen_key: bool,
-    listen_mouse: bool,
-    listen_paste: bool,
-    listen_resize: bool,
-}
-
-impl EventTypeFilter {
-    fn none() -> EventTypeFilter {
-        EventTypeFilter {
-            listen_focus: false,
-            listen_key: false,
-            listen_mouse: false,
-            listen_paste: false,
-            listen_resize: false,
-        }
-    }
-
-    fn all() -> EventTypeFilter {
-        EventTypeFilter {
-            listen_focus: true,
-            listen_key: true,
-            listen_mouse: true,
-            listen_paste: true,
-            listen_resize: true,
-        }
-    }
-
-    fn from_value(value: Value, head: Span) -> Result<EventTypeFilter, ShellError> {
-        if let Value::List { vals, .. } = value {
-            let mut filter = Self::none();
-            for event_type in vals {
-                let span = event_type.span();
-                if let Value::String { val, .. } = event_type {
-                    match val.as_str() {
-                        "focus" => filter.listen_focus = true,
-                        "key" => filter.listen_key = true,
-                        "mouse" => filter.listen_mouse = true,
-                        "paste" => filter.listen_paste = true,
-                        "resize" => filter.listen_resize = true,
-                        _ => return Err(Self::wrong_type_error(head, val.as_str(), span)),
-                    }
-                } else {
-                    return Err(Self::bad_list_error(head, &event_type));
-                }
-            }
-            Ok(filter)
-        } else {
-            Err(Self::bad_list_error(head, &value))
-        }
-    }
-
-    fn wrong_type_error(head: Span, val: &str, val_span: Span) -> ShellError {
-        ShellError::UnsupportedInput {
-            msg: format!("{val} is not a valid event type"),
-            input: "value originates from here".into(),
-            msg_span: head,
-            input_span: val_span,
-        }
-    }
-
-    fn bad_list_error(head: Span, value: &Value) -> ShellError {
-        ShellError::UnsupportedInput {
-            msg: "--types expects a list of strings".to_string(),
-            input: "value originates from here".into(),
-            msg_span: head,
-            input_span: value.span(),
-        }
-    }
-
-    /// Enable capturing of all events allowed by this filter.
-    /// Call [`DeferredConsoleRestore::restore`] when done capturing events to restore
-    /// console state
-    fn enable_events(&self, _span: Span) -> Result<DeferredConsoleRestore, ShellError> {
-        if self.listen_mouse {
-            crossterm::execute!(stdout(), EnableMouseCapture)
-                .map_err(|_err| LabeledError::new("err, span, None"))?;
-        }
-
-        if self.listen_paste {
-            crossterm::execute!(stdout(), EnableBracketedPaste)
-                .map_err(|_err| LabeledError::new("err, span, None"))?;
-        }
-
-        if self.listen_focus {
-            crossterm::execute!(stdout(), crossterm::event::EnableFocusChange)
-                .map_err(|_err| LabeledError::new("err, span, None"))?;
-        }
-
-        Ok(DeferredConsoleRestore {
-            setup_event_types: self.clone(),
-        })
-    }
-}
-
-/// Promise to disable all event capturing previously enabled by [`EventTypeFilter::enable_events`]
-struct DeferredConsoleRestore {
-    setup_event_types: EventTypeFilter,
-}
-
-impl DeferredConsoleRestore {
-    /// Disable all event capturing flags set up by [`EventTypeFilter::enable_events`]
-    fn restore(self) {
-        if self.setup_event_types.listen_mouse {
-            let _ = crossterm::execute!(stdout(), DisableMouseCapture);
-        }
-
-        if self.setup_event_types.listen_paste {
-            let _ = crossterm::execute!(stdout(), DisableBracketedPaste);
-        }
-
-        if self.setup_event_types.listen_focus {
-            let _ = crossterm::execute!(stdout(), DisableFocusChange);
-        }
-    }
-}
-
-fn get_event_type_filter(head: Span) -> Result<EventTypeFilter, ShellError> {
-    let event_type_filter = Some(Value::list(vec![Value::string("key", head)], head))
-        .map(|list| EventTypeFilter::from_value(list, head))
-        .transpose()?
-        .unwrap_or_else(EventTypeFilter::all);
-    Ok(event_type_filter)
-}
-
 /// The certificate and private key files a client presents to a listener that asks for client
 /// certificates (`cbl listener start --client-ca`).
+// The fields are only read when building the enterprise authenticator.
+#[cfg_attr(not(feature = "enterprise"), allow(dead_code))]
 #[derive(Debug, Clone)]
 pub struct ClientCertFiles {
     pub cert: String,
@@ -1180,61 +1049,6 @@ impl ReplicationOperations {
         }
     }
 
-    /// Parse collection string into replication collections
-    fn parse_collections(
-        database: &couchbase_lite::Database,
-        collections_str: &str,
-        _span: Span,
-    ) -> Result<Vec<couchbase_lite::ReplicationCollection>, LabeledError> {
-        let mut replication_collections = Vec::new();
-
-        if collections_str.trim().is_empty() {
-            return Ok(replication_collections);
-        }
-
-        // Split by comma to get individual scope.collection pairs
-        for collection_pair in collections_str.split(',') {
-            let trimmed = collection_pair.trim();
-            if trimmed.is_empty() {
-                continue;
-            }
-
-            // Split by dot to get scope and collection
-            let parts: Vec<&str> = trimmed.split('.').collect();
-            if parts.len() != 2 {
-                return Err(LabeledError::new(format!(
-                    "Invalid collection format: '{}'. Expected 'scope.collection'",
-                    trimmed
-                )));
-            }
-
-            let scope = parts[0].trim().to_string();
-            let collection = parts[1].trim().to_string();
-
-            // Create collection reference
-            let collection_ref = database
-                .collection(collection.clone(), scope.clone())
-                .map_err(|e| {
-                    LabeledError::new(format!("Failed to get collection {}: {}", collection, e))
-                })?
-                .unwrap();
-
-            // Create ReplicationCollection
-            let repl_collection = couchbase_lite::ReplicationCollection {
-                collection: collection_ref,
-                conflict_resolver: None,
-                push_filter: None,
-                pull_filter: None,
-                channels: couchbase_lite::MutableArray::default(),
-                document_ids: couchbase_lite::MutableArray::default(),
-            };
-
-            replication_collections.push(repl_collection);
-        }
-
-        Ok(replication_collections)
-    }
-
     /// Create endpoint from URL
     fn create_endpoint(
         url: &str,
@@ -1986,57 +1800,6 @@ impl ReplicationOperations {
 
         Ok(PipelineData::Value(Value::list(rows, span), None))
     }
-
-    /// Validate replication target exists
-    pub fn validate_replication_target(
-        context: &CblContext,
-        target_name: &str,
-    ) -> Result<(), LabeledError> {
-        if !context
-            .get_registered_public_syncs()
-            .contains_key(target_name)
-        {
-            return Err(LabeledError::new(format!(
-                "Replication target '{}' not found",
-                target_name
-            )));
-        }
-        Ok(())
-    }
-
-    /// Validate collection format
-    pub fn validate_collection_format(collections_str: &str) -> Result<(), LabeledError> {
-        if collections_str.trim().is_empty() {
-            return Ok(()); // Empty is allowed
-        }
-
-        for collection_pair in collections_str.split(',') {
-            let trimmed = collection_pair.trim();
-            if trimmed.is_empty() {
-                continue;
-            }
-
-            let parts: Vec<&str> = trimmed.split('.').collect();
-            if parts.len() != 2 {
-                return Err(LabeledError::new(format!(
-                    "Invalid collection format: '{}'. Expected 'scope.collection'",
-                    trimmed
-                )));
-            }
-
-            let scope = parts[0].trim();
-            let collection = parts[1].trim();
-
-            if scope.is_empty() || collection.is_empty() {
-                return Err(LabeledError::new(format!(
-                    "Scope and collection names cannot be empty in '{}'",
-                    trimmed
-                )));
-            }
-        }
-
-        Ok(())
-    }
 }
 
 #[cfg(test)]
@@ -2058,19 +1821,5 @@ mod tests {
             "both"
         );
         assert!(ReplicationOperations::validate_direction("invalid").is_err());
-    }
-
-    #[test]
-    fn test_validate_collection_format() {
-        assert!(ReplicationOperations::validate_collection_format("").is_ok());
-        assert!(ReplicationOperations::validate_collection_format("scope.collection").is_ok());
-        assert!(
-            ReplicationOperations::validate_collection_format(
-                "scope1.collection1,scope2.collection2"
-            )
-            .is_ok()
-        );
-        assert!(ReplicationOperations::validate_collection_format("invalid_format").is_err());
-        assert!(ReplicationOperations::validate_collection_format("scope.").is_err());
     }
 }

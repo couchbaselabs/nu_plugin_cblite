@@ -9,58 +9,6 @@ use couchbase_lite::{Database, DatabaseConfiguration, EncryptionAlgorithm, Encry
 use nu_protocol::{LabeledError, PipelineData, Span, Value};
 use std::path::Path;
 
-/// Trait for operations that require database context validation
-pub trait DatabaseOperation {
-    /// Validate that an active database is available
-    fn validate_active_database(
-        &self,
-        context: &CblContext,
-        span: Span,
-    ) -> Result<Database, LabeledError> {
-        context.get_active_database().ok_or_else(|| {
-            LabeledError::new("No active database")
-                .with_label("Use 'cbl-cbm use <database>' to select a database", span)
-        })
-    }
-}
-
-/// Trait for operations that require scope and collection context
-pub trait CollectionOperation: DatabaseOperation {
-    /// Get the current scope and collection names from context
-    fn get_scope_collection(&self, context: &CblContext) -> Result<(String, String), LabeledError> {
-        let (scope_name, collection_name) = {
-            if let Some(active_db_name) = &context.get_active() {
-                if let Some(db_info) = context.get_registered_databases().get(active_db_name) {
-                    let scope = db_info.active_scope.lock_or_recover().clone();
-                    let collection = db_info.active_collection.lock_or_recover().clone();
-                    (scope, collection)
-                } else {
-                    (None, None)
-                }
-            } else {
-                (None, None)
-            }
-        };
-
-        let scope_name = scope_name.unwrap_or_else(|| "_default".to_string());
-        let collection_name = collection_name.unwrap_or_else(|| "_default".to_string());
-
-        Ok((scope_name, collection_name))
-    }
-
-    /// Get database, scope, and collection for operations that need all three
-    fn get_database_scope_collection(
-        &self,
-        context: &CblContext,
-        span: Span,
-    ) -> Result<(Database, String, String), LabeledError> {
-        let database = self.validate_active_database(context, span)?;
-        let (scope_name, collection_name) = self.get_scope_collection(context)?;
-
-        Ok((database, scope_name, collection_name))
-    }
-}
-
 /// Trait for operations that need to open databases with various parameter combinations
 pub trait DatabaseConnection {
     /// Open a database using the standard pattern used throughout the application
@@ -193,31 +141,6 @@ pub trait DatabaseConnection {
     }
 }
 
-/// Common error handling utilities
-pub struct ErrorHandler;
-
-impl ErrorHandler {
-    /// Create a database-related error
-    pub fn database_error(message: &str, span: Span) -> LabeledError {
-        LabeledError::new(message).with_label("Database operation failed", span)
-    }
-
-    /// Create a scope-related error
-    pub fn scope_error(message: &str, span: Span) -> LabeledError {
-        LabeledError::new(message).with_label("Scope operation failed", span)
-    }
-
-    /// Create a collection-related error
-    pub fn collection_error(message: &str, span: Span) -> LabeledError {
-        LabeledError::new(message).with_label("Collection operation failed", span)
-    }
-
-    /// Create a document-related error
-    pub fn document_error(message: &str, span: Span) -> LabeledError {
-        LabeledError::new(message).with_label("Document operation failed", span)
-    }
-}
-
 /// Common success message formatting
 pub struct SuccessFormatter;
 
@@ -244,6 +167,4 @@ impl SuccessFormatter {
     }
 }
 
-impl DatabaseOperation for crate::CouchbaseLitePlugin {}
-impl CollectionOperation for crate::CouchbaseLitePlugin {}
 impl DatabaseConnection for crate::CouchbaseLitePlugin {}

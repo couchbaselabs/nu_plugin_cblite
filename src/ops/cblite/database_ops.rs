@@ -115,24 +115,6 @@ impl DatabaseOperations {
         ))
     }
 
-    /// Check if a database exists
-    pub fn database_exists(
-        name: String,
-        directory: Option<String>,
-        span: Span,
-    ) -> Result<PipelineData, LabeledError> {
-        let directory = directory.unwrap_or_else(|| ".".to_string());
-
-        // For now, we'll use a simple file system check
-        let db_path = std::path::Path::new(&directory).join(format!("{}.cblite2", name));
-        let exists = db_path.exists();
-
-        Ok(nu_protocol::PipelineData::Value(
-            nu_protocol::Value::bool(exists, span),
-            None,
-        ))
-    }
-
     /// Copy a database to a new location (simplified implementation)
     pub fn copy_database(
         from_path: String,

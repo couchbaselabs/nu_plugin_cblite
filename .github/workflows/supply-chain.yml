@@ -1,0 +1,42 @@
+name: Supply chain
+
+# Dependency checks: known vulnerabilities (RustSec), licenses, banned or unknown sources.
+# They also run every week, because a new advisory can appear without any change in the repository.
+on:
+  push:
+    branches: [main]
+    paths: ["Cargo.toml", "Cargo.lock", "deny.toml", ".github/workflows/supply-chain.yml"]
+  pull_request:
+    paths: ["Cargo.toml", "Cargo.lock", "deny.toml", ".github/workflows/supply-chain.yml"]
+  schedule:
+    - cron: "0 6 * * 1"
+
+permissions:
+  contents: read
+
+jobs:
+  deny:
+    name: cargo deny
+    runs-on: ubuntu-22.04
+    # The configuration (deny.toml) was written without a first run: until this job has been
+    # green once, a failure is reported but does not block. Remove the next line then.
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          command: check advisories licenses bans sources
+
+  audit:
+    name: cargo audit
+    runs-on: ubuntu-22.04
+    continue-on-error: true   # same: make blocking once it has run clean
+    permissions:
+      contents: read
+      issues: write           # audit-check opens an issue for a new advisory
+      checks: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: rustsec/audit-check@v2
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}

@@ -225,6 +225,8 @@ fn litert_input_names(model: &Path) -> Result<Vec<String>, String> {
 
 /// What an input is for, from its name: `input_ids` or `ids`, `attention_mask` or `mask`,
 /// `token_type_ids` or `segment_ids`.
+// Used by the LiteRT embedder (and tests); unused with nterprise alone.
+#[cfg_attr(not(feature = "litert"), allow(dead_code))]
 fn input_role(name: &str) -> Option<InputKind> {
     let name = name.to_ascii_lowercase();
     if name.contains("mask") {
@@ -392,6 +394,8 @@ impl Runner for LitertRunner {
 
 /// A file stored (not compressed) in a zip archive attached to the end of `data`, as MediaPipe does
 /// to its models (`vocab.txt`, the metadata...).
+// Used by the LiteRT embedder (and tests); unused with nterprise alone.
+#[cfg_attr(not(feature = "litert"), allow(dead_code))]
 fn attached_file(data: &[u8], wanted: &str) -> Result<Vec<u8>, String> {
     let u16_at = |o: usize| -> Result<usize, String> {
         data.get(o..o + 2)
@@ -455,6 +459,8 @@ fn attached_file(data: &[u8], wanted: &str) -> Result<Vec<u8>, String> {
 }
 
 /// A BERT WordPiece tokenizer (lower-casing, `[CLS]` ... `[SEP]`) from a `vocab.txt`.
+// Used by the LiteRT embedder (and tests); unused with nterprise alone.
+#[cfg_attr(not(feature = "litert"), allow(dead_code))]
 fn tokenizer_from_vocab(vocab: &str) -> Result<Tokenizer, String> {
     use tokenizers::{
         models::wordpiece::WordPiece, normalizers::BertNormalizer,
@@ -491,6 +497,8 @@ fn tokenizer_from_vocab(vocab: &str) -> Result<Tokenizer, String> {
 }
 
 /// The tokenizer of a model that carries its vocabulary (see [`attached_file`]).
+// Used by the LiteRT embedder (and tests); unused with nterprise alone.
+#[cfg_attr(not(feature = "litert"), allow(dead_code))]
 fn tokenizer_from_model(model: &Path) -> Result<Tokenizer, String> {
     let data = std::fs::read(model).map_err(|e| format!("can't read the model: {e}"))?;
     let vocab = attached_file(&data, "vocab.txt")
