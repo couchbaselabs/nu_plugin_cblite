@@ -20,6 +20,10 @@
 # The embeddings and the "LLM" are stand-ins that work offline (see ../embeddings.nu). To use real
 # ones, set EMBED_URL / EMBED_DIM (an Ollama-style embeddings endpoint) and LLM_URL / LLM_MODEL (an
 # Ollama-style chat endpoint). The data goes to ./example-data/chat (CHAT_DATA), kept between runs.
+#
+# A question with no document closer than DOC_DISTANCE (cosine, default 0.75) is answered with
+# "I can't find anything about this" (source "none") without calling the LLM. With MiniLM, on-topic
+# questions land at 0.35-0.5 and off-topic ones at 0.93+; other embedders may need another value.
 
 use ../embeddings.nu [embed-document embed-query dim llm setup]
 use ../knowledge.nu [documents]
@@ -29,6 +33,7 @@ if ($ext | is-empty) {
     error make {msg: "Set CBLITE_VECTOR_SEARCH_PATH to the directory that holds the Couchbase Lite Vector Search extension"}
 }
 let dir = ($env.CHAT_DATA? | default "./example-data/chat")
+let doc_distance = ($env.DOC_DISTANCE? | default "0.75" | into float)  # how close a document must be to be used as context
 let cache_distance = ($env.CACHE_DISTANCE? | default "0.4" | into float)  # how close a question must be to reuse an answer
 
 # --- Setup (runs once, when the script loads) ---------------------------------------------------
@@ -73,12 +78,16 @@ def answer [message: string] : nothing -> record {
         let entry = (cbl doc get $hit.id -d chat --path $dir -s semcache -c queries)
         return {answer: $entry.answer, source: "cache", matched_question: $entry.question, distance: ($hit.distance | math round --precision 3 | math abs)}
     }
-    let passages = (nearest $vector rag documentation 2)
+    let passages = (nearest $vector rag documentation 2 | where distance < $doc_distance)
+    if ($passages | is-empty) {
+        # nothing close enough in the knowledge base: don't let the LLM make something up
+        return {answer: "I can't find anything about this in my documentation.", source: "none", documents: []}
+    }
     let texts = ($passages | each { |p| cbl doc get $p.id -d chat --path $dir -s rag -c documentation | get text })
     let reply = (llm $message $texts)
     let id = (random uuid)
     cbl doc upsert $id {id: $id, question: $message, answer: $reply, embedding: $vector} -d chat --path $dir -s semcache -c queries | ignore
-    {answer: $reply, source: "llm", documents: ($passages | get id)}
+    {answer: $reply, source: "llm", documents: ($passages | get id), distance: ($passages | first | get distance | math round --precision 3)}
 }
 
 def remember [session: string, role: string, text: string] {
