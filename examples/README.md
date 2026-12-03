@@ -1,14 +1,16 @@
 # Examples: LLMs and the plugin
 
 Couchbase Lite has no LLM inside, but it is a good local home for the data an LLM application uses.
-Four examples show four ways, each runnable offline:
+Six examples show six ways, each runnable offline:
 
 | | what it shows | needs |
 |-|-|-|
 | [01-semantic-search.nu](01-semantic-search.nu) | **Embeddings and vector search**, the retrieval half of RAG: a lazy vector index that you fill with embeddings | enterprise plugin, Vector Search extension |
 | [02-prediction/triage.nu](02-prediction/triage.nu) | **A model inside a query**: an ONNX model called with `PREDICTION()` to sort and filter rows | enterprise plugin |
-| [04-embedding-benchmark.nu](04-embedding-benchmark.nu) | **A benchmark for embedding models**: recall, ranking quality, speed and size of the models you list in models.nuon (ONNX or LiteRT), against an offline baseline | enterprise plugin (--features litert for .tflite) |
 | [03-chat-app/app.nu](03-chat-app/app.nu) | **The storage layer of an LLM app**: a chat backend served with [http-nu](https://github.com/cablehead/http-nu), with a knowledge base, a semantic cache and the conversation history | enterprise plugin, Vector Search extension, http-nu |
+| [04-embedding-benchmark.nu](04-embedding-benchmark.nu) | **A benchmark for embedding models**: recall, ranking quality, speed and size of the models you list in models.nuon (ONNX or LiteRT), against an offline baseline | enterprise plugin (--features litert for .tflite) |
+| [05-a2a/agent.nu](05-a2a/agent.nu) | **An A2A agent** (Agent2Agent protocol 1.0): an agent card, JSON-RPC `SendMessage` / `GetTask` / `ListTasks` / `CancelTask`, an input-required multi-turn exchange; an embedding model routes each message to one of two skills and searches the knowledge base and the memory of the conversation, an LLM answers with the conversation as history; tasks, knowledge and memory live in Couchbase Lite, and the knowledge and the memory are searched with vector indexes; [client.nu](05-a2a/client.nu) talks to it | enterprise plugin, Vector Search extension, http-nu |
+| [06-rag-ollama.nu](06-rag-ollama.nu) | **A RAG test with a small Ollama model**: 8 questions about a made-up product, answered with and without retrieval from a Couchbase Lite knowledge base; it checks retrieval and answers and fails below a minimum accuracy (works as a test) | enterprise plugin, Ollama (`ollama pull llama3.2:1b`) |
 
 ## Running them
 
@@ -58,12 +60,15 @@ change:
   and `EMBED_DOCUMENT_PREFIX`. Or set
   `EMBED_URL` (and `EMBED_MODEL`) to an Ollama-style embeddings endpoint, and `EMBED_DIM` to the
   model's dimension (the vector indexes are created with that many dimensions).
-- **The LLM** in the chat app: a stub that quotes the best document by default. Set `LLM_URL` (and
-  `LLM_MODEL`) to an Ollama-style chat endpoint.
+- **The LLM** in the chat app and the A2A agent: a stub that quotes the best document by default. Set
+  `LLM_URL` (and `LLM_MODEL`) to an Ollama-style chat endpoint (`http://localhost:11434/api/chat`) or
+  an OpenAI-compatible one (`.../v1/chat/completions`, with `LLM_API_KEY` if it needs one): LM Studio,
+  llama.cpp's server and vLLM serve small local models that way. The A2A agent sends the earlier
+  messages of the conversation along.
 - **The ONNX model** of example 2: `02-prediction/make_model.py` writes a tiny model with nothing but
   the standard library. Export your own from your framework instead; the plugin passes the model the
   list of numbers under the `input` key and returns the first output as `.score`
-  (`cbl prediction register <name> --onnx model.onnx --input-field ... --output-field ...`).
+  (`cbl prediction register <name> --onnx model.onnx --input-field ... --output-field ...`) or `--tflite model.tflite` (a LiteRT model, with a plugin built with `--features litert`; `make_tflite.py` writes the `.tflite` twin of the example model). `cbl model info <file>` shows what a model takes and gives, and `cbl prediction run <name> [..numbers..]` calls a registered model without a query.
 
 ## How the pieces fit
 

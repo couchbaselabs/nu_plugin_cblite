@@ -1231,6 +1231,120 @@ def test_embedder_models [] {
 
     exec_commands "test_embedder_models" $commands
 }
+# Test 24: Model commands: `cbl model info`, `cbl prediction register --onnx / --tflite`,
+# `cbl prediction run` and PREDICTION() in a query, with the tiny triage model of
+# examples/02-prediction: model.onnx, and its LiteRT twin model.tflite (skipped when the plugin is
+# built without --features litert). Both give sigmoid(days * 0.05 + replies * 0.35 + vip * 1.2 - 3).
+def test_prediction_models [] {
+    print "\n🧪 24 Testing model commands (cbl model info, cbl prediction run, PREDICTION())..."
+
+    let models = "../examples/02-prediction"
+    let dir = (mktemp -d -t cblite-predict.XXXXXX)
+    let expected = 0.63414   # sigmoid(5 * 0.05 + 6 * 0.35 + 1.2 - 3)
+    let litert = (try { cbl model info $"($models)/model.tflite" | ignore; true } catch { false })
+    if not $litert { print "⏭️  this plugin is built without the litert feature: the .tflite checks are skipped" }
+
+    let always = [
+        {command: {
+            let info = (cbl model info $"($models)/model.onnx")
+            expect_eq $info.format "onnx" "the format"
+            expect_eq $info.signatures.0.inputs.0.shape [1 3] "the shape of the input"
+            expect_eq $info.signatures.0.inputs.0.dtype "float32" "the type of the input"
+            expect_eq $info.signatures.0.outputs.0.shape [1 1] "the shape of the output"
+            "info"
+        }, message: "Describe an ONNX model"},
+        {command: {
+            cbl prediction register t_onnx --onnx $"($models)/model.onnx" | ignore
+            let result = (cbl prediction run t_onnx [5 6 1])
+            expect_eq ($result.score | math round --precision 5) $expected "the score of the model"
+            expect_eq $result.runtime "tract" "the runtime"
+            expect_eq (([5 6 1] | cbl prediction run t_onnx).output) $result.output "the same from the pipeline"
+            expect_eq (cbl prediction run t_onnx {input: [5 6 1]}).output $result.output "the same from a record"
+            "run"
+        }, message: "Run an ONNX model without a query"},
+        {command: {
+            cbm-env register cbl predict_db $dir | ignore
+            cbm-env use cbl predict_db | ignore
+            cbl doc upsert d1 {id: "d1", features: [5, 6, 1]} | ignore
+            let row = (cbl query 'SELECT PREDICTION(t_onnx, {"input": features}).score AS s FROM _')
+            expect_eq ($row.s | math round --precision 5) $expected "PREDICTION() gives the same score"
+            "query"
+        }, message: "Use an ONNX model in a query"},
+        {command: {
+            let failures = [
+                {|| cbl prediction run t_onnx [1 2] },
+                {|| cbl prediction run t_onnx ["a" "b" "c"] },
+                {|| cbl prediction run missing [1 2 3] },
+                {|| cbl prediction register bad --onnx $"($models)/model.tflite" },
+                {|| cbl prediction register bad --onnx $"($models)/model.onnx" --tflite $"($models)/model.tflite" },
+                {|| cbl prediction register bad --onnx ./no-such.onnx },
+                {|| cbl model info ./README.md },
+            ]
+            for attempt in $failures {
+                let failed = (try { do $attempt; false } catch { true })
+                expect_eq $failed true "a mistake is reported"
+            }
+            "errors"
+        }, message: "Mistakes are reported"},
+    ]
+
+    let with_litert = if $litert {
+        [
+            {command: {
+                let info = (cbl model info $"($models)/model.tflite")
+                expect_eq $info.format "tflite" "the format"
+                expect_eq $info.runtime "litert" "the runtime"
+                expect_eq $info.signatures.0.inputs.0.shape [1 3] "the shape of the input"
+                expect_eq $info.signatures.0.inputs.0.name "x" "the name of the input"
+                "info"
+            }, message: "Describe a LiteRT model"},
+            {command: {
+                cbl prediction register t_tflite --tflite $"($models)/model.tflite" | ignore
+                let result = (cbl prediction run t_tflite [5 6 1])
+                expect_eq ($result.score | math round --precision 5) $expected "the score of the model"
+                expect_eq $result.runtime "litert" "the runtime"
+                # the same numbers as the ONNX model, on other inputs too
+                for input in [[0 0 0] [30 1 0] [2 0 0]] {
+                    let a = (cbl prediction run t_onnx $input).score
+                    let b = (cbl prediction run t_tflite $input).score
+                    expect_eq ((($a - $b) | math abs) < 0.00001) true $"LiteRT and ONNX agree on ($input)"
+                }
+                "run"
+            }, message: "Run a LiteRT model without a query"},
+            {command: {
+                let row = (cbl query 'SELECT PREDICTION(t_tflite, {"input": features}).score AS s FROM _')
+                expect_eq ($row.s | math round --precision 5) $expected "PREDICTION() gives the same score with LiteRT"
+                "query"
+            }, message: "Use a LiteRT model in a query"},
+            {command: {
+                let failures = [
+                    {|| cbl prediction run t_tflite [1 2] },
+                    {|| cbl prediction register bad --tflite $"($models)/model.onnx" },
+                ]
+                for attempt in $failures {
+                    let failed = (try { do $attempt; false } catch { true })
+                    expect_eq $failed true "a mistake is reported"
+                }
+                "errors"
+            }, message: "Mistakes with a LiteRT model are reported"},
+        ]
+    } else {
+        []
+    }
+
+    let unregister = [{command: {
+        cbl prediction unregister t_onnx | ignore
+        if $litert { cbl prediction unregister t_tflite | ignore }
+        let failed = (try { cbl prediction run t_onnx [5 6 1]; false } catch { true })
+        expect_eq $failed true "an unregistered model can't be run"
+        "unregistered"
+    }, message: "Unregister the models"}]
+
+    let result = exec_commands "test_prediction_models" ($always | append $with_litert | append $unregister)
+    cbm close
+    try { rm -rf $dir } catch { null }
+    $result
+}
 # A deterministic 8-dimensional vector for the document numbered `n` (distinct for 0..40).
 def vector_of [n: int] {
     0..7 | each { |d| ((($n * ($d + 3)) + ($d * 11)) mod 41) / 41.0 }
@@ -1356,6 +1470,7 @@ let tests = [
     { test_vector_index },
     { test_embedder },
     { test_embedder_models },
+    { test_prediction_models },
 ]
 
 # Main test execution function.

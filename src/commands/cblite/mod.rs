@@ -15,6 +15,8 @@ mod fts;
 mod prediction;
 #[cfg(feature = "enterprise")]
 mod embed;
+#[cfg(feature = "enterprise")]
+mod model;
 
 pub use crate::commands::cbm::env::*;
 pub use doc::*;
@@ -33,3 +35,5 @@ pub use fts::*;
 pub use prediction::*;
 #[cfg(feature = "enterprise")]
 pub use embed::*;
+#[cfg(feature = "enterprise")]
+pub use model::*;

@@ -1,18 +1,23 @@
 use crate::CouchbaseLitePlugin;
 use nu_plugin::{EngineInterface, EvaluatedCall, PluginCommand};
 use nu_protocol::{
-    Category, Example, LabeledError, PipelineData, Signature, SyntaxShape, Value,
+    record, Category, Example, LabeledError, PipelineData, Signature, SyntaxShape, Type, Value,
 };
 
 #[cfg(feature = "enterprise")]
+use crate::model_io::{self, Format, Inference};
+#[cfg(feature = "enterprise")]
 use couchbase_lite::{
-    register_predictive_model, unregister_predictive_model, PredictiveModel,
-    Dict, MutableDict,
+    register_predictive_model, unregister_predictive_model, Dict, MutableDict, PredictiveModel,
 };
+#[cfg(feature = "enterprise")]
+use std::collections::HashMap;
+#[cfg(feature = "enterprise")]
+use std::sync::{Arc, Mutex, OnceLock};
 
-// ── Fixed-score stub ──────────────────────────────────────────────────────────
+// ── The models ────────────────────────────────────────────────────────────────
 
-/// Returns `{score: 1.0}` for every input. Used when no model path is provided.
+/// Gives `{score: 1.0}` for every input. Used when no model path is provided.
 #[cfg(feature = "enterprise")]
 struct FixedScoreModel;
 
@@ -25,35 +30,53 @@ impl PredictiveModel for FixedScoreModel {
     }
 }
 
-// ── ONNX model via tract ──────────────────────────────────────────────────────
-
-/// Runs an ONNX model for each prediction.
-///
-/// Input convention: the input dict must contain a key matching `input_name`
-/// (default: `"input"`) whose value is a JSON array of floats — this becomes
-/// the model's first input tensor (shape [1, N]).
-///
-/// Output convention: the model's first output tensor is flattened and
-/// returned as `output_name` (default: `"output"`). The first element is also
-/// exposed as `"score"` for `PREDICTION().score` compatibility.
-///
-/// `TypedRunnableModel` is `Send + Sync` so this satisfies `PredictiveModel`'s bound.
 #[cfg(feature = "enterprise")]
-struct OnnxModel {
-    plan: std::sync::Arc<tract_onnx::prelude::TypedRunnableModel<tract_onnx::prelude::TypedModel>>,
+struct Stub;
+
+#[cfg(feature = "enterprise")]
+impl Inference for Stub {
+    fn runtime(&self) -> &'static str {
+        "stub"
+    }
+
+    fn infer(&self, _input: &[f32]) -> Result<Vec<f32>, String> {
+        Ok(vec![1.0])
+    }
+}
+
+/// A registered model, ONNX (run with tract) or `.tflite` (run with LiteRT).
+///
+/// Input convention: the input dict of `PREDICTION()` must contain a key matching `input_name`
+/// (default: `"input"`) whose value is an array of floats: it becomes the model's input tensor (shape
+/// [1, N] for ONNX, the model's own shape for `.tflite`).
+///
+/// Output convention: the model's first output tensor is flattened and returned as `output_name`
+/// (default: `"output"`). The first element is also exposed as `"score"` for `PREDICTION().score`.
+#[cfg(feature = "enterprise")]
+struct Registered {
+    model: Arc<dyn Inference>,
     input_name: String,
     output_name: String,
 }
 
 #[cfg(feature = "enterprise")]
-impl PredictiveModel for OnnxModel {
-    fn predict(&self, input: Dict) -> Option<MutableDict> {
-        use tract_onnx::prelude::*;
+impl Registered {
+    fn run(&self, input: &[f32]) -> Result<Vec<f64>, String> {
+        Ok(self.model.infer(input)?.into_iter().map(f64::from).collect())
+    }
+}
 
+/// What `register_predictive_model` is given: it shares the model with the registry below.
+#[cfg(feature = "enterprise")]
+struct Handle(Arc<Registered>);
+
+#[cfg(feature = "enterprise")]
+impl PredictiveModel for Handle {
+    fn predict(&self, input: Dict) -> Option<MutableDict> {
         // Extract the input vector straight from the Fleece dict.
         // Lists are native arrays; documents written by older versions of the plugin stored them
         // as JSON text, so fall back to parsing a string value.
-        let field = input.get(&self.input_name);
+        let field = input.get(&self.0.input_name);
         let floats: Vec<f32> = match field.get_type() {
             couchbase_lite::ValueType::Array => field
                 .as_array()
@@ -70,73 +93,39 @@ impl PredictiveModel for OnnxModel {
             }
             _ => return None,
         };
-
         if floats.is_empty() {
             return None;
         }
+        let output = self.0.run(&floats).ok()?;
 
-        // Build input tensor: shape [1, N]
-        let len = floats.len();
-        let tensor = tract_ndarray::Array2::from_shape_vec((1, len), floats)
-            .ok()?
-            .into_tensor()
-            .into_tvalue();
-
-        // Run inference
-        let outputs = self.plan.run(tvec![tensor]).ok()?;
-        let output_tensor = outputs.into_iter().next()?.into_tensor();
-
-        // Flatten output to f64 vec — use to_array_view for layout-safe access
-        let output_floats: Vec<f64> = output_tensor
-            .to_array_view::<f32>()
-            .ok()?
-            .iter()
-            .map(|&f| f as f64)
-            .collect();
-
-        // Build result dict
         let mut out = MutableDict::new();
-
-        // Always expose the raw output array
         // (Fleece MutableDict doesn't support arrays directly, so encode as JSON string)
-        let output_json = serde_json::to_string(&output_floats).unwrap_or_default();
-        out.at(&self.output_name).put_string(&output_json);
-
-        // Expose first element as "score" for PREDICTION().score compatibility
-        if let Some(&first) = output_floats.first() {
+        let output_json = serde_json::to_string(&output).unwrap_or_default();
+        out.at(&self.0.output_name).put_string(&output_json);
+        // the first element as "score", for PREDICTION().score
+        if let Some(&first) = output.first() {
             out.at("score").put_f64(first);
         }
-
         Some(out)
     }
 }
 
-/// Load and compile an ONNX model from disk.
+/// The registered models by name, for `cbl prediction run`.
 #[cfg(feature = "enterprise")]
-fn load_onnx(
-    path: &str,
-    input_name: &str,
-    output_name: &str,
-    span: nu_protocol::Span,
-) -> Result<OnnxModel, LabeledError> {
-    use tract_onnx::prelude::*;
+fn registry() -> &'static Mutex<HashMap<String, Arc<Registered>>> {
+    static REGISTRY: OnceLock<Mutex<HashMap<String, Arc<Registered>>>> = OnceLock::new();
+    REGISTRY.get_or_init(Default::default)
+}
 
-    let plan = tract_onnx::onnx()
-        .model_for_path(path)
-        .map_err(|e| LabeledError::new(format!("Failed to load ONNX model: {e}"))
-            .with_label("check the file path and format", span))?
-        .into_optimized()
-        .map_err(|e| LabeledError::new(format!("Failed to optimise ONNX model: {e}"))
-            .with_label("model optimisation failed", span))?
-        .into_runnable()
-        .map_err(|e| LabeledError::new(format!("Failed to compile ONNX model: {e}"))
-            .with_label("model compilation failed", span))?;
+#[cfg(feature = "enterprise")]
+fn lock_registry() -> std::sync::MutexGuard<'static, HashMap<String, Arc<Registered>>> {
+    registry().lock().unwrap_or_else(|e| e.into_inner())
+}
 
-    Ok(OnnxModel {
-        plan: std::sync::Arc::new(plan),
-        input_name: input_name.to_string(),
-        output_name: output_name.to_string(),
-    })
+#[cfg(not(feature = "enterprise"))]
+fn not_enterprise(span: nu_protocol::Span) -> LabeledError {
+    LabeledError::new("Predictive queries require the enterprise feature flag")
+        .with_label("enterprise feature not enabled", span)
 }
 
 // ── cbl prediction register ───────────────────────────────────────────────────
@@ -149,7 +138,15 @@ impl PluginCommand for CblPredictionRegister {
     fn name(&self) -> &str { "cbl prediction register" }
 
     fn description(&self) -> &str {
-        "Register a predictive model for use in PREDICTION() queries"
+        "Register a predictive model (ONNX or LiteRT) for use in PREDICTION() queries"
+    }
+
+    fn extra_description(&self) -> &str {
+        "The model takes one input, a list of numbers (the field `input` of the PREDICTION() input \
+dictionary), and gives a list of numbers (the field `output`; the first one is also `score`). \
+ONNX models run on the CPU with tract; .tflite models run with LiteRT and need a plugin built with \
+`--features litert`. `cbl model info` tells what a model file takes and gives, and \
+`cbl prediction run` calls a registered model from the pipeline."
     }
 
     fn signature(&self) -> Signature {
@@ -157,8 +154,10 @@ impl PluginCommand for CblPredictionRegister {
             .description(self.description())
             .required("name", SyntaxShape::String, "Model name used in PREDICTION() expressions")
             .named("onnx", SyntaxShape::String, "Path to an ONNX model file", None)
+            .named("tflite", SyntaxShape::String, "Path to a LiteRT (.tflite) model file", None)
             .named("input-field",  SyntaxShape::String, "Input dict key containing the float array (default: input)",  None)
             .named("output-field", SyntaxShape::String, "Output dict key for the result array (default: output)", None)
+            .input_output_types(vec![(Type::Nothing, Type::String)])
             .category(Category::Database)
     }
 
@@ -172,6 +171,11 @@ impl PluginCommand for CblPredictionRegister {
             Example {
                 description: "Register an ONNX model",
                 example: "cbl prediction register classifier --onnx ./model.onnx",
+                result: None,
+            },
+            Example {
+                description: "Register a LiteRT model (a plugin built with --features litert)",
+                example: "cbl prediction register classifier --tflite ./model.tflite",
                 result: None,
             },
             Example {
@@ -194,18 +198,51 @@ impl PluginCommand for CblPredictionRegister {
         #[cfg(feature = "enterprise")]
         {
             let name: String = call.req(0)?;
-            let onnx_path: Option<String> = call.get_flag("onnx")?;
             let input_field  = call.get_flag::<String>("input-field")?.unwrap_or_else(|| "input".into());
             let output_field = call.get_flag::<String>("output-field")?.unwrap_or_else(|| "output".into());
+            let onnx: Option<String> = call.get_flag("onnx")?;
+            let tflite: Option<String> = call.get_flag("tflite")?;
 
-            match onnx_path {
-                Some(path) => {
-                    let model = load_onnx(&path, &input_field, &output_field, span)?;
-                    register_predictive_model(&name, model);
+            let chosen = match (onnx, tflite) {
+                (Some(_), Some(_)) => {
+                    return Err(LabeledError::new("Give --onnx or --tflite, not both")
+                        .with_label("one model per name", span))
                 }
-                None => {
-                    register_predictive_model(&name, FixedScoreModel);
+                (Some(path), None) => Some((path, Format::Onnx, "--onnx")),
+                (None, Some(path)) => Some((path, Format::Tflite, "--tflite")),
+                (None, None) => None,
+            };
+
+            let registered = match chosen {
+                Some((path, expected, flag)) => {
+                    let path = std::path::Path::new(&path);
+                    if model_io::format_of(path).ok() != Some(expected) {
+                        return Err(LabeledError::new(format!("{flag} expects a {} file", match expected {
+                            Format::Onnx => ".onnx",
+                            Format::Tflite => ".tflite",
+                        }))
+                        .with_label(path.display().to_string(), span));
+                    }
+                    let model = model_io::load_inference(path).map_err(|e| {
+                        LabeledError::new("Failed to load the model").with_label(e, span)
+                    })?;
+                    Arc::new(Registered { model, input_name: input_field, output_name: output_field })
                 }
+                None => Arc::new(Registered {
+                    model: Arc::new(Stub),
+                    input_name: input_field,
+                    output_name: output_field,
+                }),
+            };
+
+            // register under the name: replace an earlier model of the same name
+            if lock_registry().insert(name.clone(), Arc::clone(&registered)).is_some() {
+                unregister_predictive_model(&name);
+            }
+            if registered.model.runtime() == "stub" {
+                register_predictive_model(&name, FixedScoreModel);
+            } else {
+                register_predictive_model(&name, Handle(registered));
             }
 
             return Ok(PipelineData::Value(
@@ -217,8 +254,7 @@ impl PluginCommand for CblPredictionRegister {
         #[cfg(not(feature = "enterprise"))]
         {
             let _name: String = call.req(0)?;
-            Err(LabeledError::new("Predictive queries require the enterprise feature flag")
-                .with_label("enterprise feature not enabled", span))
+            Err(not_enterprise(span))
         }
     }
 }
@@ -237,6 +273,7 @@ impl PluginCommand for CblPredictionUnregister {
         Signature::build(self.name())
             .description(self.description())
             .required("name", SyntaxShape::String, "Model name to unregister")
+            .input_output_types(vec![(Type::Nothing, Type::String)])
             .category(Category::Database)
     }
 
@@ -260,6 +297,7 @@ impl PluginCommand for CblPredictionUnregister {
         #[cfg(feature = "enterprise")]
         {
             let name: String = call.req(0)?;
+            lock_registry().remove(&name);
             unregister_predictive_model(&name);
             return Ok(PipelineData::Value(
                 Value::string(format!("Unregistered predictive model '{name}'"), span),
@@ -270,8 +308,121 @@ impl PluginCommand for CblPredictionUnregister {
         #[cfg(not(feature = "enterprise"))]
         {
             let _name: String = call.req(0)?;
-            Err(LabeledError::new("Predictive queries require the enterprise feature flag")
-                .with_label("enterprise feature not enabled", span))
+            Err(not_enterprise(span))
+        }
+    }
+}
+
+// ── cbl prediction run ────────────────────────────────────────────────────────
+
+pub struct CblPredictionRun;
+
+impl PluginCommand for CblPredictionRun {
+    type Plugin = CouchbaseLitePlugin;
+
+    fn name(&self) -> &str { "cbl prediction run" }
+
+    fn description(&self) -> &str {
+        "Run a registered predictive model on a list of numbers, without a query"
+    }
+
+    fn extra_description(&self) -> &str {
+        "Gives {output: [...], score, runtime}: the model's first output, as PREDICTION() would, and its \
+first number. Give the numbers as the argument or in the pipeline, as a list (or as a record with the \
+model's input field)."
+    }
+
+    fn signature(&self) -> Signature {
+        Signature::build(self.name())
+            .description(self.description())
+            .required("name", SyntaxShape::String, "The registered model to run")
+            .optional("input", SyntaxShape::Any, "The list of numbers (or the pipeline)")
+            .input_output_types(vec![
+                (Type::Nothing, Type::record()),
+                (Type::List(Box::new(Type::Number)), Type::record()),
+                (Type::record(), Type::record()),
+            ])
+            .category(Category::Database)
+    }
+
+    fn examples(&self) -> Vec<Example> {
+        vec![
+            Example {
+                description: "Score a ticket: days open, replies, VIP",
+                example: "cbl prediction run triage [5 6 1]",
+                result: None,
+            },
+            Example {
+                description: "The same, from the pipeline",
+                example: "[5 6 1] | cbl prediction run triage",
+                result: None,
+            },
+        ]
+    }
+
+    fn run(
+        &self,
+        _plugin: &CouchbaseLitePlugin,
+        _engine: &EngineInterface,
+        call: &EvaluatedCall,
+        input: PipelineData,
+    ) -> Result<PipelineData, LabeledError> {
+        let span = call.head;
+
+        #[cfg(feature = "enterprise")]
+        {
+            let name: String = call.req(0)?;
+            let model = lock_registry().get(&name).cloned().ok_or_else(|| {
+                LabeledError::new(format!("No predictive model named '{name}'"))
+                    .with_label("register one with `cbl prediction register`", span)
+            })?;
+            let value = match call.opt::<Value>(1)? {
+                Some(value) => value,
+                None => input.into_value(span)?,
+            };
+            // a record holds the numbers under the input field
+            let value = match value {
+                Value::Record { val, .. } => val.get(&model.input_name).cloned().ok_or_else(|| {
+                    LabeledError::new(format!("The record has no '{}' field", model.input_name))
+                        .with_label("give a list of numbers, or a record with the input field", span)
+                })?,
+                other => other,
+            };
+            let numbers = match value {
+                Value::List { vals, .. } => vals
+                    .iter()
+                    .map(|v| match v {
+                        Value::Int { val, .. } => Ok(*val as f32),
+                        Value::Float { val, .. } => Ok(*val as f32),
+                        other => Err(LabeledError::new("Expected a list of numbers")
+                            .with_label(format!("found {}", other.get_type()), other.span())),
+                    })
+                    .collect::<Result<Vec<_>, _>>()?,
+                other => {
+                    return Err(LabeledError::new("Expected a list of numbers")
+                        .with_label(format!("found {}", other.get_type()), span))
+                }
+            };
+            let output = model.run(&numbers).map_err(|e| {
+                LabeledError::new("The model failed").with_label(e, span)
+            })?;
+            return Ok(PipelineData::Value(
+                Value::record(
+                    record! {
+                        "output" => Value::list(output.iter().map(|x| Value::float(*x, span)).collect(), span),
+                        "score" => output.first().map(|x| Value::float(*x, span)).unwrap_or_else(|| Value::nothing(span)),
+                        "runtime" => Value::string(model.model.runtime(), span),
+                    },
+                    span,
+                ),
+                None,
+            ));
+        }
+
+        #[cfg(not(feature = "enterprise"))]
+        {
+            let _ = input;
+            Err(not_enterprise(span))
         }
     }
 }

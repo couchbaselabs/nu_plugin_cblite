@@ -138,7 +138,7 @@ ldconfig "$LIB_INSTALL_DIR"  # Update system library cache
 
 ## Usage Examples
 
-See [examples/](examples/README.md) for three runnable examples of using the plugin with LLM applications: semantic search with a vector index, a model called from a query with `PREDICTION()`, and a chat backend served with http-nu.
+See [examples/](examples/README.md) for six runnable examples of using the plugin with LLM applications: semantic search with a vector index, a model called from a query with `PREDICTION()`, a chat backend served with http-nu, a benchmark of embedding models, an A2A (Agent2Agent) agent, and a RAG test with a small Ollama model.
 
 ### Basic Setup
 
@@ -255,6 +255,25 @@ cbl vector search '[0.1, 0.2, 0.3]' embedding 10
 `pq:<subquantizers>x<bits>`. `--min-training-size`, `--max-training-size` and `--num-probes` tune the
 index. With `--lazy` the index is filled by you: read the entries to compute with
 `cbl vector index pending`, and feed the vectors with `cbl vector index update`.
+
+### Models in queries (enterprise edition)
+
+`cbl prediction register` makes a model callable from a query as `PREDICTION(<name>, {"input": [...]})`:
+an ONNX model (`--onnx`, run with tract) or a LiteRT model (`--tflite`, with a plugin built with
+`--features litert`). The model takes one input, a list of numbers, and gives a list of numbers (the
+first output, as `.output`; its first number is `.score`). Two more commands help to work with models:
+
+```nushell
+cbl model info ./model.tflite                 # format, runtime, and the name, type and shape of every
+                                              # input and output (of every signature, for a .tflite)
+cbl prediction register triage --tflite ./model.tflite
+cbl prediction run triage [5 6 1]             # {output: [0.634], score: 0.634, runtime: litert}
+cbl query 'SELECT PREDICTION(triage, {"input": [days_open, replies, vip]}).score AS urgency FROM _'
+```
+
+`cbl prediction run` calls a registered model from the pipeline, without a query (the list of
+numbers is an argument, or comes from the pipeline, or is a record with the model's input field).
+`examples/02-prediction` has a tiny model in both formats.
 
 ### Local text embeddings (enterprise edition)
 

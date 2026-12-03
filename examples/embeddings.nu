@@ -47,7 +47,14 @@ def uses-local-model [] : nothing -> bool {
 }
 
 # Loads the local embedder (ONNX or LiteRT) when EMBED_MODEL_FILE is set. Call it once, first.
-export def setup [] : nothing -> nothing {
+#
+# It also tells nushell not to stop the plugin when it is idle: nushell stops a plugin after 10 seconds
+# without a call, and what a plugin holds in memory (the loaded embedder, the registered models) goes
+# with it. An LLM that takes longer than that to answer, or a server waiting for requests, would find
+# the embedder gone.
+export def --env setup [] : nothing -> nothing {
+    # (http-nu starts without a config: make one)
+    $env.config = ($env.config? | default {} | upsert plugin_gc.plugins.cbl.enabled false)
     if (uses-local-model) {
         if ($env.EMBED_TOKENIZER? | default "" | is-empty) {
             cbl embedder register (embedder-name) --model (model-file) | ignore
@@ -119,10 +126,14 @@ export def embed-remote [text: string] : nothing -> list<float> {
     } | get embedding
 }
 
-# An answer to `question` given `context` passages. Without LLM_URL this is a stub that quotes the
-# best passage, so the examples run offline; with an Ollama-style chat endpoint
-# (LLM_URL = http://localhost:11434/api/chat, LLM_MODEL = llama3.2) a real model answers.
-export def llm [question: string, context: list<string>] : nothing -> string {
+# An answer to `question` given `context` passages (and, optionally, the `history` of the conversation:
+# [{role: "user" | "assistant", text}]). Without LLM_URL this is a stub that quotes the best passage,
+# so the examples run offline. With LLM_URL a real model answers:
+#   - an Ollama-style chat endpoint: LLM_URL = http://localhost:11434/api/chat, LLM_MODEL = llama3.2
+#   - an OpenAI-compatible one (OpenAI, LM Studio, llama.cpp's server, vLLM...):
+#     LLM_URL = http://localhost:1234/v1/chat/completions, LLM_MODEL = the model's name, and
+#     LLM_API_KEY if the server wants one.
+export def llm [question: string, context: list<string>, history: list = []] : nothing -> string {
     if ($env.LLM_URL? | default "" | is-empty) {
         return (if ($context | is-empty) {
             "[stub LLM] I have no documents about that."
@@ -131,12 +142,22 @@ export def llm [question: string, context: list<string>] : nothing -> string {
         })
     }
     let passages = ($context | each { |c| $"- ($c)" } | str join "\n")
-    http post --content-type application/json $env.LLM_URL {
-        model: ($env.LLM_MODEL? | default "llama3.2")
-        stream: false
-        messages: [
-            {role: "system", content: $"Answer using only these documents:\n($passages)"}
-            {role: "user", content: $question}
-        ]
-    } | get message.content
+    let messages = ([{role: "system", content: $"Answer using only these documents:\n($passages)"}]
+        | append ($history | each { |h| {role: $h.role, content: $h.text} })
+        | append {role: "user", content: $question})
+    let body = if ($env.LLM_URL | str ends-with "/chat/completions") {
+        {model: ($env.LLM_MODEL? | default "gpt-4o-mini"), messages: $messages}
+    } else {
+        {model: ($env.LLM_MODEL? | default "llama3.2"), stream: false, messages: $messages}
+    }
+    let reply = if ($env.LLM_API_KEY? | default "" | is-not-empty) {
+        http post --content-type application/json --headers [Authorization $"Bearer ($env.LLM_API_KEY)"] $env.LLM_URL $body
+    } else {
+        http post --content-type application/json $env.LLM_URL $body
+    }
+    if ($env.LLM_URL | str ends-with "/chat/completions") {
+        $reply | get choices.0.message.content
+    } else {
+        $reply | get message.content
+    }
 }
