@@ -30,13 +30,10 @@ fn main() {
 /// `libs/` (Linux and macOS, where the rpath points).
 fn stage_litert(lib_dir: &Path, target_os: &str) {
     let out_dir = PathBuf::from(env::var("OUT_DIR").unwrap());
-    let Some(profile_dir) = out_dir
-        .parent()
-        .and_then(|p| p.parent())
-        .and_then(|p| p.parent())
-    else {
+    let Some(profile_dir) = profile_dir_of(&out_dir) else {
         return;
     };
+    let profile_dir = profile_dir.as_path();
     let dest_dir = if target_os == "windows" {
         profile_dir.to_owned()
     } else {
@@ -68,13 +65,8 @@ fn set_rpath(target_os: &str) {
 
 fn copy_cbl_runtime(target_os: &str) {
     let out_dir = PathBuf::from(env::var("OUT_DIR").unwrap());
-    // OUT_DIR = target/<profile>/build/<pkg>-<hash>/out — three parents up is <profile>/
-    let profile_dir = match out_dir
-        .parent()
-        .and_then(|p| p.parent())
-        .and_then(|p| p.parent())
-    {
-        Some(p) => p.to_owned(),
+    let profile_dir = match profile_dir_of(&out_dir) {
+        Some(p) => p,
         None => return,
     };
 
@@ -105,22 +97,41 @@ fn copy_cbl_runtime(target_os: &str) {
     println!("cargo:warning=libcblite runtime library not found; binary may not run portably");
 }
 
-/// Searches `target/<profile>/build/couchbase_lite-*/out/` for the versioned CBL runtime
-/// (`libcblite.so.<major>` on Linux, `libcblite.<major>.dylib` on macOS).
+/// `target/<profile>`, from this build script's OUT_DIR: the directory that holds `build/`. Cargo
+/// puts OUT_DIR at `build/<pkg>-<hash>/out` (older layout) or `build/<pkg>/<hash>/out` (newer), so
+/// the number of parents up varies: look for the `build` directory instead of counting.
+fn profile_dir_of(out_dir: &Path) -> Option<PathBuf> {
+    out_dir
+        .ancestors()
+        .find(|p| p.file_name().is_some_and(|n| n == "build"))
+        .and_then(|p| p.parent())
+        .map(|p| p.to_owned())
+}
+
+/// Searches the build output of the couchbase_lite crate (`build/couchbase_lite-<hash>/out/` or
+/// `build/couchbase_lite/<hash>/out/`) for the versioned CBL runtime (`libcblite.so.<major>` on
+/// Linux, `libcblite.<major>.dylib` on macOS).
 fn find_in_build_output(profile_dir: &Path, target_os: &str) -> Option<PathBuf> {
     let build_dir = profile_dir.join("build");
     for entry in fs::read_dir(&build_dir).ok()?.flatten() {
         let dir_name = entry.file_name().to_string_lossy().into_owned();
-        if !dir_name.starts_with("couchbase_lite-") && !dir_name.starts_with("couchbase-lite-") {
+        if !dir_name.starts_with("couchbase_lite") && !dir_name.starts_with("couchbase-lite") {
             continue;
         }
-        let Ok(files) = fs::read_dir(entry.path().join("out")) else {
-            continue;
-        };
-        for file in files.flatten() {
-            let name = file.file_name().to_string_lossy().into_owned();
-            if is_versioned_cbl_lib(&name, target_os) {
-                return Some(file.path());
+        // the older layout has `out` right here, the newer one has a hash directory in between
+        let mut outs = vec![entry.path().join("out")];
+        if let Ok(hashes) = fs::read_dir(entry.path()) {
+            outs.extend(hashes.flatten().map(|h| h.path().join("out")));
+        }
+        for out in outs {
+            let Ok(files) = fs::read_dir(&out) else {
+                continue;
+            };
+            for file in files.flatten() {
+                let name = file.file_name().to_string_lossy().into_owned();
+                if is_versioned_cbl_lib(&name, target_os) {
+                    return Some(file.path());
+                }
             }
         }
     }
