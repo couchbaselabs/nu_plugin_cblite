@@ -12,9 +12,11 @@ Six examples show six ways, each runnable offline:
 | [05-a2a/agent.nu](05-a2a/agent.nu) | **An A2A agent** (Agent2Agent protocol 1.0): an agent card, JSON-RPC `SendMessage` / `GetTask` / `ListTasks` / `CancelTask`, an input-required multi-turn exchange; an embedding model routes each message to one of two skills and searches the knowledge base and the memory of the conversation, an LLM answers with the conversation as history; tasks, knowledge and memory live in Couchbase Lite, and the knowledge and the memory are searched with vector indexes; [client.nu](05-a2a/client.nu) talks to it | enterprise plugin, Vector Search extension, http-nu |
 | [06-rag-ollama.nu](06-rag-ollama.nu) | **A RAG test with a small Ollama model**: 8 questions about a made-up product, answered with and without retrieval from a Couchbase Lite knowledge base; it checks retrieval and answers and fails below a minimum accuracy (works as a test) | enterprise plugin, Ollama (`ollama pull llama3.2:1b`) |
 
-**Watch example 5 run:** [a2a-demo.mp4](../docs/a2a-demo.mp4) (2 min 20 s, no audio). It is a real run
-of the agent and its client with MiniLM and qwen2.5:7b, with the client and agent code on screen, the
-output, and the agent's request log. GitHub shows a link to the file, not a player: open it to play it.
+**Example 5 running:** a real run of the agent and its client with MiniLM and qwen2.5:7b, with the
+client and agent code on screen, the output, and the agent's request log (2 min 20 s). The same
+recording is also an [MP4](../docs/a2a-demo.mp4), smoother and sharper.
+
+![The A2A example running: client and agent code, output and request log](../docs/a2a-demo.gif)
 
 ## Running them
 
