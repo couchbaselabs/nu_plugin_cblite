@@ -1,22 +1,26 @@
 # Multi-stage build for production deployment
 FROM rust:latest AS builder
 
+# bindgen (Couchbase Lite bindings) needs libclang
+RUN apt-get update && apt-get install -y --no-install-recommends libclang-dev \
+    && rm -rf /var/lib/apt/lists/*
+
 WORKDIR /app
 
 # Copy manifest files first for better caching
 COPY Cargo.toml Cargo.lock ./
+COPY openapi-macro ./openapi-macro
 
 # Copy source code
 COPY src ./src
 COPY build.rs ./
 
-# Build the plugin with community edition (default)
-ARG EDITION=community
-ENV CARGO_FEATURE_${EDITION^^}=1
+# Extra Cargo features, e.g. --build-arg FEATURES=litert (the default build already includes the
+# Couchbase Lite enterprise bindings: there is no separate community build)
+ARG FEATURES=""
 
-# Build in release mode
-RUN cargo build --release --features=$EDITION
-
+# Build in release mode, with the exact versions of Cargo.lock
+RUN cargo build --release --locked ${FEATURES:+--features "$FEATURES"}
 # Production stage
 FROM debian:bookworm-slim
 
@@ -44,6 +48,9 @@ RUN chown -R nu_plugin:nu_plugin /usr/local/bin/nu_plugin_cbl /usr/local/lib/nu_
 
 # Update dynamic linker cache
 RUN ldconfig /usr/local/lib/nu_plugin_cbl/
+
+# Fail the build if a shared library is missing at run time
+RUN LD_LIBRARY_PATH=/usr/local/lib/nu_plugin_cbl ldd /usr/local/bin/nu_plugin_cbl | tee /dev/stderr | { ! grep -q "not found"; }
 
 # Switch to non-root user
 USER nu_plugin
