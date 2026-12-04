@@ -5,6 +5,14 @@ use crate::ops::operations::DatabaseConnection;
 use couchbase_lite::index::FullTextIndexConfiguration;
 use nu_protocol::{LabeledError, PipelineData, Span, Value};
 
+/// Which database a command works on: the flags, else the active database.
+#[derive(Default, Clone)]
+pub struct DbSelect {
+    pub name: Option<String>,
+    pub path: Option<String>,
+    pub key: Option<String>,
+}
+
 pub struct FtsIndexOperation;
 
 impl DatabaseConnection for FtsIndexOperation {}
@@ -22,6 +30,7 @@ impl FtsIndexOperation {
         context: &CblContext,
         index_name: &str,
         expressions: &[String],
+        db: &DbSelect,
         scope: Option<&str>,
         collection: Option<&str>,
         language: Option<&str>,
@@ -32,9 +41,9 @@ impl FtsIndexOperation {
         let (database, scope_name, collection_name) = Self
             .get_database_scope_collection_names_with_params(
                 context,
-                None,
-                None,
-                None,
+                db.name.clone(),
+                db.path.clone(),
+                db.key.clone(),
                 scope.map(str::to_string),
                 collection.map(str::to_string),
                 span,
@@ -94,6 +103,7 @@ impl FtsIndexOperation {
     pub fn list_indexes(
         &self,
         context: &CblContext,
+        db: &DbSelect,
         scope: Option<&str>,
         collection: Option<&str>,
         span: Span,
@@ -102,9 +112,9 @@ impl FtsIndexOperation {
         let (database, scope_name, collection_name) = Self
             .get_database_scope_collection_names_with_params(
                 context,
-                None,
-                None,
-                None,
+                db.name.clone(),
+                db.path.clone(),
+                db.key.clone(),
                 scope.map(str::to_string),
                 collection.map(str::to_string),
                 span,
@@ -158,6 +168,7 @@ impl FtsIndexOperation {
         &self,
         context: &CblContext,
         index_name: &str,
+        db: &DbSelect,
         scope: Option<&str>,
         collection: Option<&str>,
         span: Span,
@@ -166,9 +177,9 @@ impl FtsIndexOperation {
         let (database, scope_name, collection_name) = Self
             .get_database_scope_collection_names_with_params(
                 context,
-                None,
-                None,
-                None,
+                db.name.clone(),
+                db.path.clone(),
+                db.key.clone(),
                 scope.map(str::to_string),
                 collection.map(str::to_string),
                 span,
@@ -224,21 +235,20 @@ impl FtsSearchOperation {
         context: &CblContext,
         index_name: &str,
         query: &str,
+        db: &DbSelect,
         scope: Option<&str>,
         collection: Option<&str>,
         limit: usize,
         offset: usize,
-        _highlight: bool,
-        _ranking: Option<&str>,
         span: Span,
     ) -> Result<PipelineData, LabeledError> {
         // The scope and collection come from the flags, then from the context (like the other commands)
         let (database, scope_name, collection_name) = Self
             .get_database_scope_collection_names_with_params(
                 context,
-                None,
-                None,
-                None,
+                db.name.clone(),
+                db.path.clone(),
+                db.key.clone(),
                 scope.map(str::to_string),
                 collection.map(str::to_string),
                 span,

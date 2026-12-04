@@ -344,28 +344,29 @@ def test_fts [] {
     let doc3 = {title: "Databases", body: "Rust engines that run in process"}
 
     let commands = [
-        {command: { cbm-env use cbl $test_db_name }, message: "Use the test database"},
         {command: { cbl doc upsert fts_doc1 $doc1 -d $test_db_name -s rag -c documentation }, message: "Insert the first article"},
         {command: { cbl doc upsert fts_doc2 $doc2 -d $test_db_name -s rag -c documentation }, message: "Insert the second article"},
         {command: { cbl doc upsert fts_doc3 $doc3 -d $test_db_name -s rag -c documentation }, message: "Insert a third article that mentions rust once"},
-        {command: { cbl fts index create fts_test_idx ["title", "body"] -s rag -c documentation }, message: "Create a full-text index"},
-        {command: { cbl fts index list -s rag -c documentation }, message: "List full-text indexes"},
+        {command: { cbl fts index create fts_test_idx ["title", "body"] -d $test_db_name -s rag -c documentation }, message: "Create a full-text index"},
+        {command: { cbl fts index list -d $test_db_name -s rag -c documentation }, message: "List full-text indexes"},
         {command: {
-            let ids = cbl fts search fts_test_idx "rust" -s rag -c documentation | get id
+            let ids = cbl fts search fts_test_idx "rust" -d $test_db_name -s rag -c documentation | get id
             if $ids != ["fts_doc1", "fts_doc3"] { error make {msg: $"expected [fts_doc1, fts_doc3] (best match first), got ($ids | to nuon)"} }
             $ids
         }, message: "A word is found in the matching documents, best match first"},
         {command: {
-            let ids = cbl fts search fts_test_idx "structured shell" -s rag -c documentation | get id
+            let ids = cbl fts search fts_test_idx "structured shell" -d $test_db_name -s rag -c documentation | get id
             if $ids != ["fts_doc2"] { error make {msg: $"expected [fts_doc2], got ($ids | to nuon)"} }
             $ids
         }, message: "Several words are all required"},
         {command: {
-            let hits = cbl fts search fts_test_idx "nothing like this" -s rag -c documentation
+            let hits = cbl fts search fts_test_idx "nothing like this" -d $test_db_name -s rag -c documentation
             if ($hits | length) != 0 { error make {msg: "expected no hits"} }
             "no hits"
         }, message: "A search without a match is empty"},
-        {command: { cbl fts index delete fts_test_idx -s rag -c documentation }, message: "Delete the full-text index"},
+        {command: { cbl fts index create fts_accent_idx ["title"] -d $test_db_name -s rag -c documentation --language en --ignore-accents true }, message: "Create an index with a language and accents ignored"},
+        {command: { cbl fts index delete fts_accent_idx -d $test_db_name -s rag -c documentation }, message: "Delete that index"},
+        {command: { cbl fts index delete fts_test_idx -d $test_db_name -s rag -c documentation }, message: "Delete the full-text index"},
         {command: { cbl doc remove fts_doc1 -d $test_db_name -s rag -c documentation }, message: "Remove the first article"},
         {command: { cbl doc remove fts_doc2 -d $test_db_name -s rag -c documentation }, message: "Remove the second article"},
         {command: { cbl doc remove fts_doc3 -d $test_db_name -s rag -c documentation }, message: "Remove the third article"},

@@ -4,9 +4,40 @@
 //! full-text search indexes in Couchbase Lite databases.
 
 use crate::CouchbaseLitePlugin;
-use crate::ops::fts_ops::{FtsIndexOperation, FtsSearchOperation};
+use crate::ops::fts_ops::{DbSelect, FtsIndexOperation, FtsSearchOperation};
 use nu_plugin::{EngineInterface, EvaluatedCall, PluginCommand};
 use nu_protocol::{Category, Example, LabeledError, PipelineData, Signature, SyntaxShape, Value};
+
+/// The `--database`, `--path` and `--encryption-key` flags, shared by the fts commands.
+fn with_db_flags(signature: Signature) -> Signature {
+    signature
+        .named(
+            "database",
+            SyntaxShape::String,
+            "Database name (uses context if not provided)",
+            Some('d'),
+        )
+        .named(
+            "path",
+            SyntaxShape::String,
+            "Database path (uses context if not provided)",
+            Some('p'),
+        )
+        .named(
+            "encryption-key",
+            SyntaxShape::String,
+            "Database encryption key (uses context if not provided)",
+            Some('k'),
+        )
+}
+
+fn db_select(call: &EvaluatedCall) -> Result<DbSelect, LabeledError> {
+    Ok(DbSelect {
+        name: call.get_flag("database")?,
+        path: call.get_flag("path")?,
+        key: call.get_flag("encryption-key")?,
+    })
+}
 
 /// Command to create a full-text search index
 pub struct CblFtsIndexCreate;
@@ -19,7 +50,7 @@ impl PluginCommand for CblFtsIndexCreate {
     }
 
     fn signature(&self) -> Signature {
-        Signature::build(self.name())
+        let signature = Signature::build(self.name())
             .description(self.description())
             .required("index_name", SyntaxShape::String, "Name of the FTS index")
             .required(
@@ -30,13 +61,13 @@ impl PluginCommand for CblFtsIndexCreate {
             .named(
                 "scope",
                 SyntaxShape::String,
-                "Scope name (default: _default)",
+                "Scope name (uses context if not provided)",
                 Some('s'),
             )
             .named(
                 "collection",
                 SyntaxShape::String,
-                "Collection name (default: _default)",
+                "Collection name (uses context if not provided)",
                 Some('c'),
             )
             .named(
@@ -46,12 +77,13 @@ impl PluginCommand for CblFtsIndexCreate {
                 Some('l'),
             )
             .named(
-                "ignore_accents",
+                "ignore-accents",
                 SyntaxShape::Boolean,
                 "Ignore accents in search (default: false)",
                 Some('i'),
             )
-            .category(Category::Custom("cbl".into()))
+            .category(Category::Custom("cbl".into()));
+        with_db_flags(signature)
     }
 
     fn description(&self) -> &str {
@@ -92,13 +124,15 @@ impl PluginCommand for CblFtsIndexCreate {
         let scope: Option<String> = call.get_flag("scope")?;
         let collection: Option<String> = call.get_flag("collection")?;
         let language: Option<String> = call.get_flag("language")?;
-        let ignore_accents: Option<bool> = call.get_flag("ignore_accents")?;
+        let ignore_accents: Option<bool> = call.get_flag("ignore-accents")?;
 
+        let db = db_select(call)?;
         let context = plugin.get_context();
         FtsIndexOperation::create_index(
             &context,
             &index_name,
             &expressions,
+            &db,
             scope.as_deref(),
             collection.as_deref(),
             language.as_deref(),
@@ -120,21 +154,22 @@ impl PluginCommand for CblFtsIndexList {
     }
 
     fn signature(&self) -> Signature {
-        Signature::build(self.name())
+        let signature = Signature::build(self.name())
             .description(self.description())
             .named(
                 "scope",
                 SyntaxShape::String,
-                "Scope name (default: _default)",
+                "Scope name (uses context if not provided)",
                 Some('s'),
             )
             .named(
                 "collection",
                 SyntaxShape::String,
-                "Collection name (default: _default)",
+                "Collection name (uses context if not provided)",
                 Some('c'),
             )
-            .category(Category::Custom("cbl".into()))
+            .category(Category::Custom("cbl".into()));
+        with_db_flags(signature)
     }
 
     fn description(&self) -> &str {
@@ -167,11 +202,12 @@ impl PluginCommand for CblFtsIndexList {
         let scope: Option<String> = call.get_flag("scope")?;
         let collection: Option<String> = call.get_flag("collection")?;
 
+        let db = db_select(call)?;
         let context = plugin.get_context();
         let operation = FtsIndexOperation::new();
 
         operation
-            .list_indexes(&context, scope.as_deref(), collection.as_deref(), span)
+            .list_indexes(&context, &db, scope.as_deref(), collection.as_deref(), span)
             .map(|result| PipelineData::Value(result, None))
     }
 }
@@ -187,7 +223,7 @@ impl PluginCommand for CblFtsIndexDelete {
     }
 
     fn signature(&self) -> Signature {
-        Signature::build(self.name())
+        let signature = Signature::build(self.name())
             .description(self.description())
             .required(
                 "index_name",
@@ -197,16 +233,17 @@ impl PluginCommand for CblFtsIndexDelete {
             .named(
                 "scope",
                 SyntaxShape::String,
-                "Scope name (default: _default)",
+                "Scope name (uses context if not provided)",
                 Some('s'),
             )
             .named(
                 "collection",
                 SyntaxShape::String,
-                "Collection name (default: _default)",
+                "Collection name (uses context if not provided)",
                 Some('c'),
             )
-            .category(Category::Custom("cbl".into()))
+            .category(Category::Custom("cbl".into()));
+        with_db_flags(signature)
     }
 
     fn description(&self) -> &str {
@@ -233,6 +270,7 @@ impl PluginCommand for CblFtsIndexDelete {
         let scope: Option<String> = call.get_flag("scope")?;
         let collection: Option<String> = call.get_flag("collection")?;
 
+        let db = db_select(call)?;
         let context = plugin.get_context();
         let operation = FtsIndexOperation::new();
 
@@ -240,6 +278,7 @@ impl PluginCommand for CblFtsIndexDelete {
             .delete_index(
                 &context,
                 &index_name,
+                &db,
                 scope.as_deref(),
                 collection.as_deref(),
                 span,
@@ -262,7 +301,7 @@ impl PluginCommand for CblFtsSearch {
         "Search documents using full-text search"
     }
     fn signature(&self) -> Signature {
-        Signature::build(self.name())
+        let signature = Signature::build(self.name())
             .description(self.description())
             .required(
                 "index_name",
@@ -273,13 +312,13 @@ impl PluginCommand for CblFtsSearch {
             .named(
                 "scope",
                 SyntaxShape::String,
-                "Scope name (default: _default)",
+                "Scope name (uses context if not provided)",
                 Some('s'),
             )
             .named(
                 "collection",
                 SyntaxShape::String,
-                "Collection name (default: _default)",
+                "Collection name (uses context if not provided)",
                 Some('c'),
             )
             .named(
@@ -294,19 +333,8 @@ impl PluginCommand for CblFtsSearch {
                 "Number of results to skip (default: 0)",
                 Some('o'),
             )
-            .named(
-                "highlight",
-                SyntaxShape::Boolean,
-                "Include highlight information (default: false)",
-                Some('H'),
-            )
-            .named(
-                "ranking",
-                SyntaxShape::String,
-                "Ranking order: relevance|location (default: relevance)",
-                Some('r'),
-            )
-            .category(Category::Custom("cbl".into()))
+            .category(Category::Custom("cbl".into()));
+        with_db_flags(signature)
     }
 
     fn examples(&self) -> Vec<Example<'_>> {
@@ -317,13 +345,13 @@ impl PluginCommand for CblFtsSearch {
                 result: None,
             },
             Example {
-                description: "Search with limit and highlight",
-                example: "cbl fts search docs_index \"rust programming\" --limit 50 --highlight true",
+                description: "Search with a limit",
+                example: "cbl fts search docs_index \"rust programming\" --limit 50",
                 result: None,
             },
             Example {
-                description: "Search with custom scope and ranking",
-                example: "cbl fts search blog_index \"machine learning\" --scope blog --ranking location",
+                description: "Search a collection of another scope",
+                example: "cbl fts search blog_index \"machine learning\" --scope blog --collection posts",
                 result: None,
             },
         ]
@@ -344,9 +372,8 @@ impl PluginCommand for CblFtsSearch {
         let collection: Option<String> = call.get_flag("collection")?;
         let limit: Option<i64> = call.get_flag("limit")?;
         let offset: Option<i64> = call.get_flag("offset")?;
-        let highlight: Option<bool> = call.get_flag("highlight")?;
-        let ranking: Option<String> = call.get_flag("ranking")?;
 
+        let db = db_select(call)?;
         let context = plugin.get_context();
         let operation = FtsSearchOperation::new();
 
@@ -354,12 +381,11 @@ impl PluginCommand for CblFtsSearch {
             &context,
             &index_name,
             &query,
+            &db,
             scope.as_deref(),
             collection.as_deref(),
             limit.unwrap_or(100) as usize,
             offset.unwrap_or(0) as usize,
-            highlight.unwrap_or(false),
-            ranking.as_deref(),
             span,
         )
     }
