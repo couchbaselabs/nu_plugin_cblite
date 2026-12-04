@@ -11,3 +11,4 @@ pub mod operations;
 pub mod query_ops;
 pub mod replication_ops;
 pub mod vector_ops;
+pub mod watch_ops;

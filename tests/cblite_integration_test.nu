@@ -282,6 +282,54 @@ def test_expiration_operations [] {
     exec_commands "test_expiration_operations" $commands
 }
 
+# Test: change watching (collection changes and live query)
+#
+# `cbl watch` streams until it has seen --max-events events or --timeout passed, so it runs in a
+# background job that saves what it saw, while the foreground writes documents.
+def test_watch [] {
+    print "\n🧪 Testing change watching..."
+
+    let changes_file = $"($test_dir)/watch_changes.nuon"
+    let live_file = $"($test_dir)/watch_live.nuon"
+    rm -f $changes_file $live_file
+    let doc1 = '{"id": "watch_doc1", "type": "watch_test"}' | from json
+    let doc2 = '{"id": "watch_doc2", "type": "watch_test"}' | from json
+
+    let commands = [
+        {command: { job spawn { cbl watch -d $test_db_name -s rag -c documentation --max-events 1 --timeout 20sec | to nuon | save -f $changes_file } | ignore }, message: "Start watching the collection"},
+        {command: { job spawn { cbl watch -d $test_db_name --query 'SELECT META().id AS id FROM rag.documentation WHERE type = "watch_test"' --max-events 3 --timeout 20sec | to nuon | save -f $live_file } | ignore }, message: "Start a live query"},
+        {command: { sleep 1500ms }, message: "Let the listeners register"},
+        {command: { cbl doc upsert watch_doc1 $doc1 -d $test_db_name -s rag -c documentation }, message: "Insert a document"},
+        {command: { sleep 1sec }, message: "Let the first change settle"},
+        {command: { cbl doc upsert watch_doc2 $doc2 -d $test_db_name -s rag -c documentation }, message: "Insert a second document"},
+        {command: {
+            if not (wait_for_condition 25 { ($changes_file | path exists) and ($live_file | path exists) }) {
+                error make {msg: "the watchers did not finish"}
+            }
+            let changes = open $changes_file
+            let ids = $changes | where type == "change" | get doc_ids | flatten
+            if not ("watch_doc1" in $ids) { error make {msg: $"change event without watch_doc1: ($changes | to nuon)"} }
+            let live = open $live_file | where type == "results"
+            if ($live | length) < 3 { error make {msg: $"expected 3 result sets (initial, then one per insert), got ($live | to nuon)"} }
+            let last_ids = $live | last | get rows | get id
+            if not (("watch_doc1" in $last_ids) and ("watch_doc2" in $last_ids)) { error make {msg: $"live query missed documents: ($last_ids | to nuon)"} }
+            "watch events received"
+        }, message: "Collection changes and live query results arrive"},
+        {command: { cbl watch -d $test_db_name -s rag -c missing_collection --max-events 1 --timeout 2sec }, message: "Watching a missing collection is an error", expect_error: true},
+        {command: { cbl doc remove watch_doc1 -d $test_db_name -s rag -c documentation }, message: "Remove first test document"},
+        {command: { cbl doc remove watch_doc2 -d $test_db_name -s rag -c documentation }, message: "Remove second test document"},
+    ]
+
+    # The missing-collection check must fail: turn its error into success
+    let commands = $commands | each { |c|
+        if ($c | get -o expect_error | default false) {
+            {command: { try { do $c.command; error make {msg: "expected an error"} } catch { |e| if $e.msg == "expected an error" { error make {msg: "no error for a missing collection"} } else { "failed as expected" } } }, message: $c.message}
+        } else { $c }
+    }
+
+    exec_commands "test_watch" $commands
+}
+
 # Test 13: Blob operations
 def test_blob_operations [] {
     print "\n🧪 13 Testing blob operations..."
@@ -1459,6 +1507,7 @@ let tests = [
     { test_plugin_closure },
     { test_database_operations },
     { test_expiration_operations },
+    { test_watch },
     { test_blob_operations },
     { test_replication_registry },
     { test_p2p_listener },

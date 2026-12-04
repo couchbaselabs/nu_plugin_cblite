@@ -17,6 +17,7 @@ mod prediction;
 mod schema;
 mod scopes;
 mod vector;
+mod watch;
 
 pub use crate::commands::cbm::env::*;
 pub use doc::*;
@@ -37,3 +38,4 @@ pub use prediction::*;
 pub use schema::*;
 pub use scopes::*;
 pub use vector::*;
+pub use watch::*;

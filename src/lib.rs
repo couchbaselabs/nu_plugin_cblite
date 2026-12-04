@@ -85,6 +85,7 @@ impl Plugin for CouchbaseLitePlugin {
             Box::new(CblDocRemoveExpiration),
             Box::new(CblDocGetExpiration),
             Box::new(CblDocSetExpiration),
+            Box::new(CblWatch),
             Box::new(CblQuery),
             Box::new(CblIndexCreate),
             Box::new(CblIndexCreateArray),
