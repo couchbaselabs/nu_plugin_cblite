@@ -190,6 +190,28 @@ cbl-query 'SELECT department, COUNT(*) FROM _ GROUP BY department'
 cbl-query 'SELECT * FROM _ WHERE skills CONTAINS "Rust"'
 ```
 
+### Watching for changes
+
+`cbl watch` streams events instead of returning once. Without `--query` it reports which documents
+changed in a collection; with `--query` it is a live query, which emits the current results and then
+new results whenever they change.
+
+![cbl watch: collection changes, a live query and errors](docs/watch.gif)
+
+```nushell
+# Which documents change in shop.orders (Ctrl+C, --max-events or --timeout stops it)
+cbl watch -s shop -c orders
+# => {type: change, collection: "shop.orders", doc_ids: ["order-1"], timestamp: ...}
+
+# A live query: the current results first, then again after every change
+cbl watch --query 'SELECT META().id AS id, item FROM shop.orders ORDER BY id' --max-events 3
+# => {type: results, rows: [[id, item]; ["order-1", keyboard], ...], timestamp: ...}
+```
+
+A missing collection or an invalid query is an error, not an event. If the reader falls behind, an
+`{type: overflow}` event replaces the events that were dropped: the plugin never blocks Couchbase
+Lite's threads. The recording above shows real output of the plugin.
+
 ### Paths
 
 A relative path given to a command (`--db-path`, `cbm-env register`, files to import or export,
