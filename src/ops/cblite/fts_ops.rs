@@ -28,13 +28,17 @@ impl FtsIndexOperation {
         ignore_accents: bool,
         span: Span,
     ) -> Result<String, LabeledError> {
-        let database = context.get_active_database().ok_or_else(|| {
-            LabeledError::new("No active database")
-                .with_label("Use 'cbl use <database>' to select a database", span)
-        })?;
-
-        let scope_name = scope.unwrap_or("_default");
-        let collection_name = collection.unwrap_or("_default");
+        // The scope and collection come from the flags, then from the context (like the other commands)
+        let (database, scope_name, collection_name) = Self
+            .get_database_scope_collection_names_with_params(
+                context,
+                None,
+                None,
+                None,
+                scope.map(str::to_string),
+                collection.map(str::to_string),
+                span,
+            )?;
 
         let scope_obj = database
             .scope(scope_name.to_string())
@@ -94,13 +98,17 @@ impl FtsIndexOperation {
         collection: Option<&str>,
         span: Span,
     ) -> Result<Value, LabeledError> {
-        let database = context.get_active_database().ok_or_else(|| {
-            LabeledError::new("No active database")
-                .with_label("Use 'cbl use <database>' to select a database", span)
-        })?;
-
-        let scope_name = scope.unwrap_or("_default");
-        let collection_name = collection.unwrap_or("_default");
+        // The scope and collection come from the flags, then from the context (like the other commands)
+        let (database, scope_name, collection_name) = Self
+            .get_database_scope_collection_names_with_params(
+                context,
+                None,
+                None,
+                None,
+                scope.map(str::to_string),
+                collection.map(str::to_string),
+                span,
+            )?;
 
         let scope_obj = database
             .scope(scope_name.to_string())
@@ -154,13 +162,17 @@ impl FtsIndexOperation {
         collection: Option<&str>,
         span: Span,
     ) -> Result<String, LabeledError> {
-        let database = context.get_active_database().ok_or_else(|| {
-            LabeledError::new("No active database")
-                .with_label("Use 'cbl use <database>' to select a database", span)
-        })?;
-
-        let scope_name = scope.unwrap_or("_default");
-        let collection_name = collection.unwrap_or("_default");
+        // The scope and collection come from the flags, then from the context (like the other commands)
+        let (database, scope_name, collection_name) = Self
+            .get_database_scope_collection_names_with_params(
+                context,
+                None,
+                None,
+                None,
+                scope.map(str::to_string),
+                collection.map(str::to_string),
+                span,
+            )?;
 
         let scope_obj = database
             .scope(scope_name.to_string())
@@ -196,6 +208,8 @@ impl FtsIndexOperation {
 /// FTS search operation handler
 pub struct FtsSearchOperation;
 
+impl DatabaseConnection for FtsSearchOperation {}
+
 impl FtsSearchOperation {
     pub fn new() -> Self {
         Self {}
@@ -218,24 +232,33 @@ impl FtsSearchOperation {
         _ranking: Option<&str>,
         span: Span,
     ) -> Result<PipelineData, LabeledError> {
-        let database = context.get_active_database().ok_or_else(|| {
-            LabeledError::new("No active database")
-                .with_label("Use 'cbl use <database>' to select a database", span)
-        })?;
-
-        let scope_name = scope.unwrap_or("_default");
-        let collection_name = collection.unwrap_or("_default");
+        // The scope and collection come from the flags, then from the context (like the other commands)
+        let (database, scope_name, collection_name) = Self
+            .get_database_scope_collection_names_with_params(
+                context,
+                None,
+                None,
+                None,
+                scope.map(str::to_string),
+                collection.map(str::to_string),
+                span,
+            )?;
 
         // Escape single quotes in the query string
         let safe_query = query.replace('\'', "''");
 
         let n1ql = format!(
-            "SELECT *, RANK() AS _rank \
-             FROM `{}`.`{}` \
-             WHERE MATCH(`{}`, '{}') \
-             ORDER BY RANK() \
-             LIMIT {} OFFSET {}",
-            scope_name, collection_name, index_name, safe_query, limit, offset
+            "SELECT META(d).id AS id, RANK(`{index}`) AS rank, d AS doc \
+             FROM `{scope}`.`{collection}` AS d \
+             WHERE MATCH(`{index}`, '{query}') \
+             ORDER BY RANK(`{index}`) DESC \
+             LIMIT {limit} OFFSET {offset}",
+            index = index_name,
+            scope = scope_name,
+            collection = collection_name,
+            query = safe_query,
+            limit = limit,
+            offset = offset
         );
 
         let query_obj =

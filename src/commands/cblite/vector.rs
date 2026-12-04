@@ -86,7 +86,8 @@ impl PluginCommand for CblVectorIndexCreate {
 
         #[cfg(feature = "enterprise")]
         {
-            let path = ext_path.as_deref().unwrap_or("/usr/local/lib");
+            let default_path = crate::context::vector_search_path();
+            let path = ext_path.as_deref().unwrap_or(default_path.as_str());
             couchbase_lite::enable_vector_search(path).map_err(|e| {
                 LabeledError::new("Failed to load vector search extension")
                     .with_label(

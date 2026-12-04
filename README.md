@@ -219,6 +219,35 @@ blocks `cbl db delete`). Add `--heartbeat 30sec` to make it emit `{type: heartbe
 idle: the watch then ends within that interval. Heartbeats don't count towards `--max-events`;
 filter them with `where type != heartbeat`.
 
+### Feature tour
+
+Recordings of real plugin output (typing and layout are drawn; the commands and results are not).
+
+**Documents and queries**
+
+![Documents and N1QL queries](docs/documents.gif)
+
+**Full-text search** (results come best match first, as `{id, rank, doc}`)
+
+![Full-text search](docs/fts.gif)
+
+**Vector index and search** (enterprise edition; set `CBLITE_VECTOR_SEARCH_PATH` to the extension
+directory before the plugin starts, so it is loaded before any database is opened)
+
+![Vector search](docs/vector.gif)
+
+**Replication between two databases**
+
+![Replication](docs/replication.gif)
+
+**Document expiration**
+
+![Expiration](docs/expiration.gif)
+
+**Schema export and import**
+
+![Schema](docs/schema.gif)
+
 ### Paths
 
 A relative path given to a command (`--db-path`, `cbm-env register`, files to import or export,

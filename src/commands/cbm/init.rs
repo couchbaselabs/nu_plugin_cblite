@@ -64,7 +64,7 @@ pub fn initialize_from_config(
     // Attempt to load the vector search extension early so databases that
     // already contain a vector index can be opened without errors.
     #[cfg(feature = "enterprise")]
-    let _ = couchbase_lite::enable_vector_search("/usr/local/lib");
+    let _ = couchbase_lite::enable_vector_search(&crate::context::vector_search_path());
 
     // Load configuration
     let config = load_config(config_path, span)?;

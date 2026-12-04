@@ -335,6 +335,44 @@ def test_watch [] {
     exec_commands "test_watch" $commands
 }
 
+# Test: full-text search (index, search on words, context and flags)
+def test_fts [] {
+    print "\n🧪 Testing full-text search..."
+
+    let doc1 = {title: "Intro to Rust", body: "Rust is a systems programming language"}
+    let doc2 = {title: "Nushell tips", body: "Pipelines of structured data in your shell"}
+    let doc3 = {title: "Databases", body: "Rust engines that run in process"}
+
+    let commands = [
+        {command: { cbm-env use cbl $test_db_name }, message: "Use the test database"},
+        {command: { cbl doc upsert fts_doc1 $doc1 -d $test_db_name -s rag -c documentation }, message: "Insert the first article"},
+        {command: { cbl doc upsert fts_doc2 $doc2 -d $test_db_name -s rag -c documentation }, message: "Insert the second article"},
+        {command: { cbl doc upsert fts_doc3 $doc3 -d $test_db_name -s rag -c documentation }, message: "Insert a third article that mentions rust once"},
+        {command: { cbl fts index create fts_test_idx ["title", "body"] -s rag -c documentation }, message: "Create a full-text index"},
+        {command: { cbl fts index list -s rag -c documentation }, message: "List full-text indexes"},
+        {command: {
+            let ids = cbl fts search fts_test_idx "rust" -s rag -c documentation | get id
+            if $ids != ["fts_doc1", "fts_doc3"] { error make {msg: $"expected [fts_doc1, fts_doc3] (best match first), got ($ids | to nuon)"} }
+            $ids
+        }, message: "A word is found in the matching documents, best match first"},
+        {command: {
+            let ids = cbl fts search fts_test_idx "structured shell" -s rag -c documentation | get id
+            if $ids != ["fts_doc2"] { error make {msg: $"expected [fts_doc2], got ($ids | to nuon)"} }
+            $ids
+        }, message: "Several words are all required"},
+        {command: {
+            let hits = cbl fts search fts_test_idx "nothing like this" -s rag -c documentation
+            if ($hits | length) != 0 { error make {msg: "expected no hits"} }
+            "no hits"
+        }, message: "A search without a match is empty"},
+        {command: { cbl fts index delete fts_test_idx -s rag -c documentation }, message: "Delete the full-text index"},
+        {command: { cbl doc remove fts_doc1 -d $test_db_name -s rag -c documentation }, message: "Remove the first article"},
+        {command: { cbl doc remove fts_doc2 -d $test_db_name -s rag -c documentation }, message: "Remove the second article"},
+        {command: { cbl doc remove fts_doc3 -d $test_db_name -s rag -c documentation }, message: "Remove the third article"},
+    ]
+
+    exec_commands "test_fts" $commands
+}
 # Test 13: Blob operations
 def test_blob_operations [] {
     print "\n🧪 13 Testing blob operations..."
@@ -1513,6 +1551,7 @@ let tests = [
     { test_database_operations },
     { test_expiration_operations },
     { test_watch },
+    { test_fts },
     { test_blob_operations },
     { test_replication_registry },
     { test_p2p_listener },

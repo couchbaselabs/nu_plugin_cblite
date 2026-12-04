@@ -11,6 +11,16 @@ use std::collections::HashMap;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
+/// Directory of the Couchbase Lite Vector Search extension: `CBLITE_VECTOR_SEARCH_PATH`, else the
+/// default install location. The extension must be enabled before a database is opened, so this is
+/// read when the plugin initialises, not only when an index is created.
+#[cfg(feature = "enterprise")]
+pub fn vector_search_path() -> String {
+    std::env::var("CBLITE_VECTOR_SEARCH_PATH")
+        .ok()
+        .filter(|p| !p.is_empty())
+        .unwrap_or_else(|| "/usr/local/lib".to_string())
+}
 pub struct CblContext {
     pub registered_databases: HashMap<String, DatabaseInfo>,
     pub registered_public_syncs: HashMap<String, SyncInfo>,
@@ -198,7 +208,7 @@ impl CblContext {
             // Load vector search extension before opening so databases that
             // already contain a vector index don't fail on the SQLite module.
             #[cfg(feature = "enterprise")]
-            let _ = couchbase_lite::enable_vector_search("/usr/local/lib");
+            let _ = couchbase_lite::enable_vector_search(&crate::context::vector_search_path());
 
             #[cfg(feature = "enterprise")]
             let encryption_key = if let Some(key) = db_info.encryption_key.clone() {
