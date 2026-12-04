@@ -1,7 +1,7 @@
 # Nushell Couchbase Lite Plugin
 
 [![CI/CD Pipeline](https://github.com/couchbaselabs/nu_plugin_cblite/actions/workflows/ci.yml/badge.svg)](https://github.com/couchbaselabs/nu_plugin_cblite/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+[![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 
 A production-ready Nushell plugin for managing Couchbase Lite databases with native library bundling and comprehensive deployment support.
 
@@ -616,7 +616,11 @@ See [TROUBLESHOOTING.md](TROUBLESHOOTING.md) for common issues and solutions.
 
 ## License
 
-MIT License - see [LICENSE](LICENSE) file for details.
+Apache License 2.0, see the [LICENSE](LICENSE) file.
+
+The Couchbase Lite libraries that the plugin links and bundles, and the Vector Search extension, are
+separate downloads under their own licenses; the enterprise edition is under Couchbase's license
+terms. They are not covered by this license.
 
 ## Support
 
