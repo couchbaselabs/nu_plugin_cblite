@@ -1,6 +1,5 @@
 /target
 test_data/
-Cargo.lock
 libcblite_community
 libcblite_enterprise
 ctrf-report.json

@@ -7,7 +7,26 @@
 [advisories]
 # The RustSec advisory database. Vulnerabilities and unmaintained crates are reported; to accept a
 # known one, list its id here with a reason.
-ignore = []
+ignore = [
+    # `time` 0.3.41: RFC 2822 parsing of untrusted input can exhaust the stack. It is only a build
+    # dependency (tract-linalg's build script, which pins time < 0.3.42) and parses no user input.
+    { id = "RUSTSEC-2026-0009", reason = "build-script only (tract-linalg), no untrusted input; upgrade with tract" },
+
+    # `zip` 0.6.6 (and its zstd-safe 5): vulnerabilities in extracting untrusted archives. They are
+    # build dependencies of litert-sys, which unpacks the pinned LiteRT release at build time. Fixing
+    # them needs zip >= 9.0.5 in the litert-rs fork (ldoguin/litert-rs).
+    { id = "RUSTSEC-2026-0367", reason = "zip: build-time extraction of a pinned artifact (litert-sys)" },
+    { id = "RUSTSEC-2026-0368", reason = "zip: build-time extraction of a pinned artifact (litert-sys)" },
+    { id = "RUSTSEC-2026-0369", reason = "zip: build-time extraction of a pinned artifact (litert-sys)" },
+    { id = "RUSTSEC-2026-0429", reason = "zip: build-time extraction of a pinned artifact (litert-sys)" },
+    { id = "RUSTSEC-2026-0545", reason = "zip: build-time extraction of a pinned artifact (litert-sys)" },
+    { id = "RUSTSEC-2026-0548", reason = "zip: build-time extraction of a pinned artifact (litert-sys)" },
+    { id = "RUSTSEC-2026-0403", reason = "zstd-safe 5: build-time decompression of a pinned artifact (litert-sys)" },
+
+    # `chrono` is reported as unmaintained with no patched version. It reaches the plugin through
+    # nu-protocol, nushell's own dependency, so it can't be replaced here.
+    { id = "RUSTSEC-2026-0543", reason = "unmaintained, no replacement; comes with nu-protocol" },
+]
 
 [licenses]
 confidence-threshold = 0.8
@@ -26,6 +45,8 @@ allow = [
     "0BSD",
     "BSL-1.0",
     "OpenSSL",
+    "CC-PDDC",             # pwd (Unix only): public domain dedication
+    "CDLA-Permissive-2.0", # webpki-roots: the Mozilla root certificates
 ]
 
 [bans]

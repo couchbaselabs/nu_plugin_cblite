@@ -126,7 +126,7 @@ jobs:
   # ── Build + integration tests ───────────────────────────────────────────────
   integration:
     name: Integration tests
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
 
@@ -337,7 +337,7 @@ jobs:
   # ── Acceptance tests (requires Docker + Couchbase sandbox) ─────────────────
   acceptance:
     name: Acceptance tests
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
 
