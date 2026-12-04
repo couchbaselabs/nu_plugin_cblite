@@ -1,0 +1,21 @@
+# cargo-audit configuration. It mirrors the advisories accepted in deny.toml (read both together).
+# Each entry is a known, reviewed advisory: do not add one without a reason.
+
+[advisories]
+ignore = [
+    # time 0.3.41: build-script dependency of tract-linalg (pins time < 0.3.42), parses no user input
+    "RUSTSEC-2026-0009",
+
+    # zip 0.6.6 and zstd-safe 5: build dependencies of litert-sys, which unpacks the pinned LiteRT
+    # release at build time. Fixing them needs zip >= 9.0.5 in the litert-rs fork.
+    "RUSTSEC-2026-0367",
+    "RUSTSEC-2026-0368",
+    "RUSTSEC-2026-0369",
+    "RUSTSEC-2026-0429",
+    "RUSTSEC-2026-0545",
+    "RUSTSEC-2026-0548",
+    "RUSTSEC-2026-0403",
+
+    # chrono: unmaintained, no patched version; it comes with nu-protocol
+    "RUSTSEC-2026-0543",
+]
