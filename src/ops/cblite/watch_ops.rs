@@ -63,6 +63,7 @@ impl WatchOperations {
         query: Option<String>,
         max_events: Option<usize>,
         timeout: Option<Duration>,
+        heartbeat: Option<Duration>,
         db_name: Option<String>,
         db_path: Option<String>,
         encryption_key: Option<String>,
@@ -114,6 +115,7 @@ impl WatchOperations {
         let guard = StopOnDrop(stop);
         let started = Instant::now();
         let mut delivered = 0usize;
+        let mut last_sent = Instant::now();
         let stream = std::iter::from_fn(move || {
             let _keep_alive = &guard;
             loop {
@@ -126,9 +128,17 @@ impl WatchOperations {
                 match event_rx.recv_timeout(Duration::from_millis(100)) {
                     Ok(value) => {
                         delivered += 1;
+                        last_sent = Instant::now();
                         return Some(value);
                     }
-                    Err(mpsc::RecvTimeoutError::Timeout) => continue,
+                    Err(mpsc::RecvTimeoutError::Timeout) => {
+                        // Writing is how the plugin learns that the reader went away (a killed job,\n                        // a closed pipe): without traffic the watcher would stay until the next change.
+                        if heartbeat.is_some_and(|h| last_sent.elapsed() >= h) {
+                            last_sent = Instant::now();
+                            return Some(event("heartbeat", span, vec![]));
+                        }
+                        continue;
+                    }
                     Err(mpsc::RecvTimeoutError::Disconnected) => return None,
                 }
             }

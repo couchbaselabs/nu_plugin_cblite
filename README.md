@@ -212,6 +212,13 @@ A missing collection or an invalid query is an error, not an event. If the reade
 `{type: overflow}` event replaces the events that were dropped: the plugin never blocks Couchbase
 Lite's threads. The recording above shows real output of the plugin.
 
+A watch holds its own connection to the database until it ends. Nushell only tells the plugin that
+the reader is gone (a killed job, `| first 1` on a quiet collection) when the plugin writes
+something, so a watch on a quiet collection can outlive its reader and keep the database open (it
+blocks `cbl db delete`). Add `--heartbeat 30sec` to make it emit `{type: heartbeat}` events while
+idle: the watch then ends within that interval. Heartbeats don't count towards `--max-events`;
+filter them with `where type != heartbeat`.
+
 ### Paths
 
 A relative path given to a command (`--db-path`, `cbm-env register`, files to import or export,

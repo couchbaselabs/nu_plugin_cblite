@@ -315,6 +315,11 @@ def test_watch [] {
             if not (("watch_doc1" in $last_ids) and ("watch_doc2" in $last_ids)) { error make {msg: $"live query missed documents: ($last_ids | to nuon)"} }
             "watch events received"
         }, message: "Collection changes and live query results arrive"},
+        {command: {
+            let types = cbl watch -d $test_db_name -s rag -c documentation --heartbeat 300ms --timeout 1500ms | get type | uniq
+            if $types != ["heartbeat"] { error make {msg: $"expected only heartbeats while idle, got ($types | to nuon)"} }
+            "heartbeats while idle"
+        }, message: "An idle watch with --heartbeat emits heartbeat events"},
         {command: { cbl watch -d $test_db_name -s rag -c missing_collection --max-events 1 --timeout 2sec }, message: "Watching a missing collection is an error", expect_error: true},
         {command: { cbl doc remove watch_doc1 -d $test_db_name -s rag -c documentation }, message: "Remove first test document"},
         {command: { cbl doc remove watch_doc2 -d $test_db_name -s rag -c documentation }, message: "Remove second test document"},

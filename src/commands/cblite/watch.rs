@@ -34,6 +34,12 @@ impl PluginCommand for CblWatch {
                 Some('t'),
             )
             .named(
+                "heartbeat",
+                SyntaxShape::Duration,
+                "Emit a {type: heartbeat} event this often while idle, so the watch ends soon after its reader goes away (e.g. a killed job) instead of at the next change",
+                None,
+            )
+            .named(
                 "database",
                 SyntaxShape::String,
                 "Database name (uses context if not provided)",
@@ -74,7 +80,10 @@ impl PluginCommand for CblWatch {
         "Without --query, emits {type: change, collection, doc_ids, timestamp} after each batch of \
          document changes. With --query, emits {type: results, rows, timestamp}: first the current \
          results, then again whenever they change. Runs until interrupted (Ctrl+C), --max-events or \
-         --timeout. If the reader falls behind, an {type: overflow} event replaces dropped events."
+         --timeout. If the reader falls behind, an {type: overflow} event replaces dropped events. \
+         Nushell only tells the plugin that the reader is gone (a killed job, a closed pipe) when the \
+         plugin writes: on a quiet collection use --heartbeat so the watch, and the database \
+         connection it holds, end soon after."
     }
 
     fn examples(&self) -> Vec<Example<'_>> {
@@ -110,6 +119,10 @@ impl PluginCommand for CblWatch {
             }
             None => None,
         };
+        let heartbeat = match call.get_flag::<Value>("heartbeat")? {
+            Some(value) => Some(Duration::from_nanos(value.as_duration()?.max(1) as u64)),
+            None => None,
+        };
         let db_name = call.get_flag::<String>("database")?;
         let db_path = call.get_flag::<String>("path")?;
         let encryption_key = call.get_flag::<String>("encryption-key")?;
@@ -123,6 +136,7 @@ impl PluginCommand for CblWatch {
             query,
             max_events,
             timeout,
+            heartbeat,
             db_name,
             db_path,
             encryption_key,
