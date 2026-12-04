@@ -1,7 +1,6 @@
 # Nushell Couchbase Lite Plugin
 
-[![CI/CD Pipeline](https://github.com/ldoguing/nu_plugin_cbl/actions/workflows/ci.yml/badge.svg)](https://github.com/ldoguing/nu_plugin_cbl/actions/workflows/ci.yml)
-[![Docker Image](https://img.shields.io/docker/build/ldoguing/nu-plugin-cbl)](https://hub.docker.com/r/ldoguing/nu-plugin-cbl)
+[![CI/CD Pipeline](https://github.com/couchbaselabs/nu_plugin_cblite/actions/workflows/ci.yml/badge.svg)](https://github.com/couchbaselabs/nu_plugin_cblite/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
 A production-ready Nushell plugin for managing Couchbase Lite databases with native library bundling and comprehensive deployment support.
@@ -26,8 +25,8 @@ A production-ready Nushell plugin for managing Couchbase Lite databases with nat
 
 ```bash
 # Clone the repository
-git clone https://github.com/ldoguing/nu_plugin_cbl.git
-cd nu_plugin_cbl
+git clone https://github.com/couchbaselabs/nu_plugin_cblite.git
+cd nu_plugin_cblite
 
 # Build and install with community edition (default)
 ./install.sh community
@@ -621,9 +620,9 @@ MIT License - see [LICENSE](LICENSE) file for details.
 
 ## Support
 
-- 📖 [Documentation](https://github.com/ldoguing/nu_plugin_cbl)
-- 🐛 [Issues](https://github.com/ldoguing/nu_plugin_cbl/issues)
-- 💬 [Discussions](https://github.com/ldoguing/nu_plugin_cbl/discussions)
+- 📖 [Documentation](https://github.com/couchbaselabs/nu_plugin_cblite)
+- 🐛 [Issues](https://github.com/couchbaselabs/nu_plugin_cblite/issues)
+- 💬 [Discussions](https://github.com/couchbaselabs/nu_plugin_cblite/discussions)
 
 ---
 
