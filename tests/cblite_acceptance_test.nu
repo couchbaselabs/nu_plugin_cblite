@@ -29,9 +29,10 @@ def sg_purge_doc [id: string] {
     try { curl -s -X POST -u Administrator:password -H 'Content-Type: application/json' -d $body http://127.0.0.1:4985/mobile/_purge | ignore } catch { null }
 }
 
-# The records of a `cbl replication watch` result, whatever shape nushell gave it
-def watch_records [response] {
-    $response | if ($in | describe) =~ "^list" { $in } else { [$in] }
+# The rows of a command result as a list. `describe` calls a list of records a "table<...>", not a
+# "list": testing for "list" wrapped tables in a second list and hid every record from the checks.
+def as_rows [response] {
+    if ($response | describe | str starts-with "record") { [$response] } else { $response | default [] }
 }
 
 # ── Test A1: cbl replication watch streams the events of a real push ──
@@ -73,7 +74,7 @@ def test_realtime_stream_document_events [] {
     $stderr = ($stderr ++ $stream_result.stderr)
 
     if $stream_result.success {
-        let records = (watch_records $stream_result.response)
+        let records = (as_rows $stream_result.response)
 
         let statuses = $records | where { |r| ($r | get --optional type | default "") == "status" }
         let has_status = assert_true (($statuses | length) >= 1) "The stream has status records"
@@ -132,7 +133,7 @@ def test_realtime_stream_status_events [] {
     $stderr = ($stderr ++ $stream_result.stderr)
 
     if $stream_result.success {
-        let status_records = (watch_records $stream_result.response)
+        let status_records = (as_rows $stream_result.response)
         let has_status = assert_true (($status_records | length) >= 1) "At least one status record received"
         $all_success = $all_success and $has_status
 
@@ -316,7 +317,7 @@ def test_vector_index_create_and_query [] {
         $stderr = ($stderr ++ $qry_r.stderr)
 
         if $qry_r.success {
-            let rows = $qry_r.response | if ($in | describe) =~ "^list" { $in } else { [$in] }
+            let rows = (as_rows $qry_r.response)
             let row_count = $rows | length
             let has_rows = assert_true ($row_count >= 1) $"Vector query returned at least 1 row, got ($row_count)"
             $all_success = $all_success and $has_rows
@@ -385,7 +386,7 @@ def test_predictive_query [] {
         $stderr = ($stderr ++ $qry_r.stderr)
 
         if $qry_r.success {
-            let rows = $qry_r.response | if ($in | describe) =~ "^list" { $in } else { [$in] }
+            let rows = (as_rows $qry_r.response)
             let has_row = assert_true (($rows | length) >= 1) "PREDICTION() query returned at least 1 row"
             $all_success = $all_success and $has_row
 
@@ -470,6 +471,8 @@ def run_acceptance_tests [] {
     let ctrf_report = (generate_ctrf_report $test_results $start_time $stop_time)
     $ctrf_report | to json | save -f "ctrf-report-acceptance.json"
     print "CTRF report saved to ctrf-report-acceptance.json"
+
+    $all_tests_passed
 }
 
 # ── Main ──
@@ -493,9 +496,12 @@ def main [] {
         { test_predictive_query },
     ]
 
-    $tests | run_acceptance_tests
+    let all_passed = ($tests | run_acceptance_tests)
 
     print "\nCleaning up..."
     rm -rf $test_dir
     print "Cleanup complete"
+
+    # A red job, not just a line in the log
+    if not $all_passed { exit 1 }
 }
