@@ -13,6 +13,8 @@ COPY openapi-macro ./openapi-macro
 
 # Copy source code
 COPY src ./src
+# OpenAPI specs embedded with include_str! and read by the openapi macro
+COPY data ./data
 COPY build.rs ./
 
 # Extra Cargo features, e.g. --build-arg FEATURES=litert (the default build already includes the

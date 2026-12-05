@@ -39,9 +39,8 @@ Thumbs.db
 *.swo
 *~
 
-# Test databases and data
+# Test databases (data/ holds the OpenAPI specs the build embeds: keep it)
 *.cblite2
-data/
 test-data/
 
 # Installation scripts (not needed in container)
