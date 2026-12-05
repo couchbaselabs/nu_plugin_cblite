@@ -2,7 +2,7 @@
 test_data/
 libcblite_community
 libcblite_enterprise
-ctrf-report.json
+ctrf-report*.json
 
 # Development files
 .vscode/

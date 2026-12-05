@@ -405,11 +405,23 @@ jobs:
           mkdir -p "$(dirname "$PLUGIN_CONFIG")"
           nu --plugin-config "$PLUGIN_CONFIG" -c "plugin add ./target/debug/nu_plugin_cbl"
 
+      # The reports are generated: a stale one must never stand in for a suite that did not run
+      - name: Remove stale test reports
+        run: rm -f tests/ctrf-report-acceptance.json tests/ctrf-report-sg.json
+
       - name: Run acceptance tests
         working-directory: tests
-        continue-on-error: true
         run: |
           nu --plugin-config "$PLUGIN_CONFIG" cblite_acceptance_test.nu
+
+      # The same sandbox (Couchbase Server + Sync Gateway): replication with a user, and replication
+      # that survives the sandbox being stopped and restarted. It runs even if the step above failed.
+      - name: Run Sync Gateway tests
+        if: always()
+        working-directory: tests
+        timeout-minutes: 25
+        run: |
+          nu --plugin-config "$PLUGIN_CONFIG" cblite_sg_test.nu
 
       - name: Publish acceptance test report
         uses: ctrf-io/github-test-reporter@v1
@@ -427,6 +439,23 @@ jobs:
         with:
           name: ctrf-acceptance
           path: tests/ctrf-report-acceptance.json
+          retention-days: 30
+      - name: Publish Sync Gateway test report
+        uses: ctrf-io/github-test-reporter@v1
+        if: always()
+        continue-on-error: true  # requires GitHub Actions infrastructure; not available in act
+        with:
+          report-path: 'tests/ctrf-report-sg.json'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Upload Sync Gateway test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        continue-on-error: true  # artifact upload requires GitHub Actions infrastructure; not available in act
+        with:
+          name: ctrf-sg
+          path: tests/ctrf-report-sg.json
           retention-days: 30
 
   # ── Collect all reports ─────────────────────────────────────────────────────
@@ -471,6 +500,15 @@ jobs:
         continue-on-error: true
         with:
           report-path: 'reports/ctrf-report-acceptance.json'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Publish Sync Gateway test report
+        uses: ctrf-io/github-test-reporter@v1
+        if: always()
+        continue-on-error: true
+        with:
+          report-path: 'reports/ctrf-report-sg.json'
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
@@ -542,6 +580,12 @@ jobs:
         run: |
           python3 - <<'EOF'
           import json, sys, os
+          # A suite that did not run leaves no report: that is a failure, not a pass
+          required = ["ctrf-report-acceptance.json", "ctrf-report-sg.json"]
+          missing = [name for name in required if not os.path.exists("reports/" + name)]
+          if missing:
+              print("missing test report(s): " + ", ".join(missing))
+              sys.exit(1)
           path = "reports/ctrf-report-all.json"
           if not os.path.exists(path):
               print("No merged report found — skipping failure check")
