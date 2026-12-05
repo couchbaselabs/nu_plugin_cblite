@@ -74,66 +74,54 @@ println!("cargo:rustc-link-arg=-Wl,--disable-new-dtags");
 
 ### 2. Version Management
 
-Dependencies are pinned to specific versions for reproducible builds:
+`Cargo.lock` is committed: build with `--locked` to get exactly its versions. The Couchbase Lite and
+LiteRT bindings are git dependencies, pinned to a revision or a tag in `Cargo.toml`:
 
 ```toml
-# Cargo.toml - pinned dependencies
-couchbase_lite = { git = "https://github.com/doctolib/couchbase-lite-rust", rev = "392eea0", default-features = false }
-nu-plugin = "0.97.1"
-nu-protocol = "0.97.1"
+couchbase_lite = { git = "https://github.com/ldoguin/couchbase-lite-rust", rev = "aed8656", default-features = false }
+litert = { git = "https://github.com/ldoguin/litert-rs", tag = "v0.2.1-cbl.1", optional = true }
 ```
 
-### 3. Containerization Strategy
+Be careful with `cargo update -p <crate>`: it re-resolves the whole lockfile, and can pair `bindgen`
+with the wrong `syn` so that it no longer compiles. Check with `cargo check --locked` before you
+commit a changed `Cargo.lock`.
 
-Multi-stage Docker build for optimal image size:
+### 3. Containers
+
+```bash
+# The default build
+docker build -t nu-plugin-cbl .
+
+# Extra Cargo features, e.g. the enterprise build
+docker build -t nu-plugin-cbl:enterprise --build-arg FEATURES=enterprise .
+```
+
+The image (Debian Bookworm, non-root user) holds the plugin in `/usr/local/bin/nu_plugin_cbl` and its
+libraries in `/usr/local/lib/nu_plugin_cbl/`. A Nushell plugin runs under a Nushell host, so use the
+image as a source to copy the plugin from:
 
 ```dockerfile
-# Multi-stage build
-FROM rust:latest AS builder
-# ... build stage
-
-FROM debian:bookworm-slim
-# ... production stage with bundled libraries
+COPY --from=ghcr.io/couchbaselabs/nu_plugin_cblite:latest /usr/local/bin/nu_plugin_cbl /usr/local/bin/
+COPY --from=ghcr.io/couchbaselabs/nu_plugin_cblite:latest /usr/local/lib/nu_plugin_cbl /usr/local/lib/nu_plugin_cbl
+ENV LD_LIBRARY_PATH=/usr/local/lib/nu_plugin_cbl
 ```
 
-**Run with Docker Compose:**
+CI pushes the image to the GitHub Container Registry on every push to `main`. The package's
+visibility is a setting of the organization's package.
 
-```bash
-# Start the service
-make docker-run
+### 4. CI/CD
 
-# Or manually
-docker-compose up -d
+Three workflows in `.github/workflows/`:
 
-# Stop the service
-make docker-stop
-```
+- `tests.yml`: formatting, clippy and the unit tests; the Nushell integration suite; a Linux job with
+  LiteRT, vector search and the examples; the acceptance and Sync Gateway suites against a Couchbase
+  Server + Sync Gateway sandbox in Docker.
+- `supply-chain.yml`: `cargo deny` and `cargo audit` (also every Monday). The advisories that were
+  reviewed and accepted are listed, with the reason, in `deny.toml` and `.cargo/audit.toml`.
+- `ci.yml`: builds the default and the enterprise release binaries, checks that each loads with the
+  libraries it ships with, and builds and pushes the Docker image.
 
-### 4. CI/CD Pipeline Integration
-
-Automated testing, building, and deployment:
-
-```yaml
-# .github/workflows/ci.yml
-- name: Test binary portability
-  run: |
-    cp target/release/nu_plugin_cbl /tmp/test_deploy/
-    cp -r target/release/libs /tmp/test_deploy/
-    cd /tmp/test_deploy && ./nu_plugin_cbl --version
-```
-
-### 5. Installation Script Improvements
-
-Production-ready installation with proper library handling:
-
-```bash
-#!/bin/bash
-# install.sh - handles binary and library installation
-install -Dm755 "$PLUGIN_BINARY" "$PLUGIN_INSTALL_DIR/"
-cp -r "$LIBS_DIR"/* "$LIB_INSTALL_DIR/"
-ldconfig "$LIB_INSTALL_DIR"  # Update system library cache
-```
-
+A newer push to a branch cancels the runs still going for the older one.
 ## Usage Examples
 
 See [examples/](examples/README.md) for six runnable examples of using the plugin with LLM applications: semantic search with a vector index, a model called from a query with `PREDICTION()`, a chat backend served with http-nu, a benchmark of embedding models, an A2A (Agent2Agent) agent, and a RAG test with a small Ollama model.
@@ -141,22 +129,22 @@ See [examples/](examples/README.md) for six runnable examples of using the plugi
 ### Basic Setup
 
 ```nushell
-# Register your database files
-cbl-env register users ./data/users.cblite2
-cbl-env register products ./data/products.cblite2
+# Register your databases: the folder that holds the database (name.cblite2)
+cbm-env register cbl users ./data
+cbm-env register cbl products ./data
 
 # List registered databases
-cbl-env list
+cbm-env list
 
 # Switch to a database
-cbl-env use users
+cbm-env use cbl users
 ```
 
 ### Document Operations
 
 ```nushell
 # Create documents
-cbl-doc upsert user:alice {
+cbl doc upsert user:alice {
   name: "Alice Johnson",
   email: "alice@example.com",
   age: 28,
@@ -165,10 +153,10 @@ cbl-doc upsert user:alice {
 }
 
 # Query documents
-cbl-query 'SELECT * FROM _ WHERE department = "Engineering"'
+cbl query 'SELECT * FROM _ WHERE department = "Engineering"'
 
 # Update documents
-cbl-doc upsert user:alice {
+cbl doc upsert user:alice {
   age: 29,
   updated: (date now)
 }
@@ -177,17 +165,16 @@ cbl-doc upsert user:alice {
 ### Advanced Queries
 
 ```nushell
-# Parameterized queries
-cbl-query 'SELECT * FROM _ WHERE age > $min_age'
-  --parameters {min_age: 25}
+# A value from nushell: interpolate it into the query text
+let min_age = 25
+cbl query $"SELECT name FROM _ WHERE age > ($min_age)"
 
 # Aggregation
-cbl-query 'SELECT department, COUNT(*) FROM _ GROUP BY department'
+cbl query 'SELECT department, COUNT(*) AS n FROM _ GROUP BY department'
 
-# Complex filtering
-cbl-query 'SELECT * FROM _ WHERE skills CONTAINS "Rust"'
+# Arrays
+cbl query 'SELECT name FROM _ WHERE ARRAY_CONTAINS(skills, "Rust")'
 ```
-
 ### Watching for changes
 
 `cbl watch` streams events instead of returning once. Without `--query` it reports which documents
@@ -382,81 +369,61 @@ The build downloads the LiteRT library (`libLiteRt.dll`, `.so` or `.dylib`) and 
 plugin binary (`libs/` on Linux and macOS); keep it there when you move the binary. A `.tflite` model
 fixes its own length, so `--max-length` must match it.
 
-### Couchbase Capella App Services Integration
+### Couchbase Capella App Services and Sync Gateway
 
-The plugin provides comprehensive support for Couchbase Capella App Services REST API operations:
+The plugin generates commands from the App Services and Sync Gateway OpenAPI specs (in
+`data/openapi/`). They have four prefixes: `apps` (App Services public API), `appsa` (App Services
+admin API), `sg` (Sync Gateway public API) and `sga` (Sync Gateway admin API). List them with
+`help commands | where name =~ '^appsa'`.
 
-#### User Management
+Each command takes the operation's arguments (usually the database, then a name or an id) and
+connection flags: `--sync <name>` for a registered connection, or `--endpoint`, `--username` and
+`--password` for a one-off call.
 
-```nushell
-# Register App Services connection
-cbl-env register appservices https://your-apps.cloud.couchbase.com:4985 admin secret
+#### Registering connections
 
-# Get user information
-appservices admin get-user travel-sample user123 --sync appservices
+Connections are read from a `.cbm/config` file in the current folder, or from `~/.cbm/config`:
+`[[syncs]]` for the public APIs and `[[admin_syncs]]` for the admin APIs.
 
-# Create new user
-appservices admin create-user travel-sample newuser password123 --sync appservices --email user@example.com
+```toml
+version = 1
 
-# Delete user
-appservices admin delete-user travel-sample olduser --sync appservices
+[[admin_syncs]]
+identifier = "appservices"
+endpoint = "https://your-apps.cloud.couchbase.com:4985"
+username = "admin"
+password = "secret"
 ```
 
-#### Role Management
-
 ```nushell
-# Get role information
-appservices admin get-role travel-sample admin --sync appservices
+# Load the configuration (cbm init -c <folder> reads another one)
+cbm init
+
+appsa user get travel-sample user123 --sync appservices
+appsa role get travel-sample admin --sync appservices
+appsa metrics --sync appservices
 ```
 
-#### Session Management
+#### Direct connection
 
 ```nushell
-# Get current session
-appservices public get-session travel-sample --sync appservices
-```
-
-#### Metrics and Monitoring
-
-```nushell
-# Get system metrics
-appservices metrics get --sync appservices
-```
-
-#### Direct Connection Mode
-
-For one-off operations or when you don't want to register connections:
-
-```nushell
-# Direct connection without registration
-appservices admin get-user travel-sample user123 \
-  --url https://your-apps.cloud.couchbase.com:4985 \
+appsa user get travel-sample user123 \
+  --endpoint https://your-apps.cloud.couchbase.com:4985 \
   --username admin \
   --password secret
-
-# Create user with direct connection
-appservices admin create-user travel-sample newuser password123 \
-  --url https://your-apps.cloud.couchbase.com:4985 \
-  --username admin \
-  --password secret \
-  --email user@example.com \
-  --channels [channel1 channel2] \
-  --roles [role1 role2]
 ```
 
-#### Available App Services Commands
+#### Some of the App Services admin commands
 
-| Command | Description | Example |
-|---------|-------------|---------|
-| `appservices admin get-user` | Get user information | `appservices admin get-user db user --sync syncname` |
-| `appservices admin create-user` | Create new user | `appservices admin create-user db user pass --sync syncname` |
-| `appservices admin delete-user` | Delete user | `appservices admin delete-user db user --sync syncname` |
-| `appservices admin get-role` | Get role information | `appservices admin get-role db role --sync syncname` |
-| `appservices public get-session` | Get session info | `appservices public get-session db --sync syncname` |
-| `appservices metrics get` | Get system metrics | `appservices metrics get --sync syncname` |
+| Command | What it does |
+|---------|--------------|
+| `appsa user get`, `appsa user upsert`, `appsa user delete` | read, create or update, and delete a user: `<db> <name>` |
+| `appsa role get`, `appsa role list`, `appsa role upsert`, `appsa role delete` | the same for roles |
+| `appsa session login`, `appsa session get`, `appsa session delete` | sessions |
+| `appsa user logout all`, `appsa user logout current` | end a user's sessions |
+| `appsa metrics` | system metrics |
 
-All commands support both `--sync <name>` for registered connections and direct parameters (`--url`, `--username`, `--password`).
-
+`help <command>` shows the exact arguments of any of them.
 ## Development
 
 ### Prerequisites
@@ -470,37 +437,36 @@ All commands support both `--sync <name>` for registered connections and direct 
 ### Development Setup
 
 ```bash
-# Install development dependencies
-make setup
+# Format, lint and unit tests
+cargo fmt --all
+cargo clippy --all-targets -- -D warnings
+cargo clippy --all-targets --features enterprise -- -D warnings
+cargo test
 
-# Run tests
-make test
-
-# Format code
-make fmt
-
-# Lint code
-make lint
-
-# Build for development
-make dev
+# The Nushell integration suite: build the plugin, register it, run it
+cargo build --features enterprise
+nu -c 'plugin add ./target/debug/nu_plugin_cbl'
+cd tests && nu cblite_integration_test.nu
 ```
+
+`tests/cblite_acceptance_test.nu` and `tests/cblite_sg_test.nu` start a Couchbase Server + Sync Gateway
+sandbox in Docker (`Sandbox_Dockerfile`), so Docker must be running.
 
 ### Project Structure
 
 ```
-├── src/                 # Source code
-│   ├── main.rs         # Plugin entry point
-│   ├── lib.rs          # Library definitions
-│   └── commands/       # Command implementations
-├── build.rs            # Build script for native libraries
-├── install.sh          # Installation script
-├── Dockerfile          # Container definition
-├── docker-compose.yml  # Container orchestration
-├── Makefile           # Build automation
-└── .github/workflows/ # CI/CD pipelines
+├── src/                 # Source code: commands/, ops/, embedder.rs, ...
+├── openapi-macro/       # Macro that builds the Sync Gateway and App Services commands
+├── data/openapi/        # The OpenAPI specs that macro reads
+├── build.rs             # Build script: stages the native libraries next to the binary
+├── tests/               # Unit-style Nushell suites (integration, acceptance, Sync Gateway)
+├── examples/            # Runnable examples
+├── docs/                # The recordings used in this README
+├── Dockerfile           # Container image
+├── Sandbox_Dockerfile   # Couchbase Server + Sync Gateway sandbox for the tests
+├── deny.toml            # cargo-deny configuration (advisories, licences, sources)
+└── .github/workflows/   # CI/CD pipelines
 ```
-
 ## Deployment Options
 
 ### 1. System Installation
@@ -516,35 +482,30 @@ plugin add ~/.local/share/nu_plugin_cbl/nu_plugin_cbl
 ### 2. Container Deployment
 
 ```bash
-# Build and run container
-make docker-build
-make docker-run
-
-# Access at http://nu-plugin-cbl.localhost (if using Traefik)
+docker build -t nu-plugin-cbl .
 ```
+
+See "Containers" above for how to copy the plugin out of the image.
 
 ### 3. Release Archives
 
-```bash
-# Create release packages
-make release
-
-# Archives created in release/ directory with checksums
-```
+On every push to `main`, CI builds `nu_plugin_cbl-linux-default.tar.gz` and
+`nu_plugin_cbl-linux-enterprise.tar.gz` (the binary and its `libs/`) and a `checksums.txt`. Nothing
+publishes or stores them yet: the "Create GitHub release" step needs a tag, and the workflow is not
+triggered by tags.
 
 ### 4. CI/CD Deployment
 
-The GitHub Actions workflow automatically:
-- Runs tests on all pushes/PRs
-- Builds Docker images on main branch
-- Creates GitHub releases with binaries
-- Tests binary portability across locations
-
+The workflows automatically:
+- run the tests on all pushes and pull requests (`tests.yml`);
+- check the dependencies for known advisories and licences (`supply-chain.yml`);
+- build the release binaries and check that each loads with its libraries (`ci.yml`);
+- build the Docker image and push it to the GitHub Container Registry on `main`.
 ## Security Considerations
 
 - **Non-root containers** for production deployment
 - **Proper file permissions** (755 for binaries, 644 for configs)
-- **Library validation** through checksums in releases
+- **Checksums** (`checksums.txt`) are generated with the release archives
 - **Minimal base images** (Debian Bookworm Slim)
 - **Regular dependency updates** for security patches
 
@@ -610,7 +571,7 @@ See [TROUBLESHOOTING.md](TROUBLESHOOTING.md) for common issues and solutions.
 2. Create a feature branch
 3. Make your changes
 4. Add tests if applicable
-5. Run the full test suite: `make test`
+5. Run the checks: `cargo fmt --all`, `cargo clippy --all-targets -- -D warnings` and `cargo test`
 6. Submit a pull request
 
 ## License
