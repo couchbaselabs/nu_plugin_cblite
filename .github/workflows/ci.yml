@@ -6,6 +6,11 @@ on:
   pull_request:
     branches: [ main ]
 
+# A newer push to the same branch makes older runs pointless: cancel them, so the latest commit is
+# the one that gets tested (and, on main, published)
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 env:
   CARGO_TERM_COLOR: always
   CBL_VERSION: "4.1.3"           # Must match the version in the couchbase-lite-rust crate (currently 4.1.3-0)
