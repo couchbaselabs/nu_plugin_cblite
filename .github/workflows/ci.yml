@@ -60,11 +60,11 @@ jobs:
 
     # Both builds write target/release/nu_plugin_cbl: copy each binary out before the next build,
     # or the second one overwrites the first. (The default features already include the Couchbase
-    # Lite enterprise bindings; `enterprise` adds the embedders.)
+    # Lite enterprise library; `enterprise` adds the plugin's enterprise commands.)
     - name: Build release binary (default features)
       run: |
         cargo build --release --locked
-        install -D target/release/nu_plugin_cbl dist/community/nu_plugin_cbl
+        install -D target/release/nu_plugin_cbl dist/default/nu_plugin_cbl
 
     - name: Build release binary (enterprise)
       run: |
@@ -89,15 +89,15 @@ jobs:
 
     - name: Check the editions differ
       run: |
-        if cmp -s dist/community/nu_plugin_cbl dist/enterprise/nu_plugin_cbl; then
-          echo "the community and enterprise binaries are identical"; exit 1
+        if cmp -s dist/default/nu_plugin_cbl dist/enterprise/nu_plugin_cbl; then
+          echo "the default and enterprise binaries are identical"; exit 1
         fi
 
     - name: Test binary portability
       run: |
         # Nushell plugins exit 1 when run directly (they require the Nushell host process).
         # Verify each binary loads and produces the expected message rather than a library error.
-        for edition in community enterprise; do
+        for edition in default enterprise; do
           rm -rf /tmp/test_deploy && mkdir -p /tmp/test_deploy
           cp "dist/$edition/nu_plugin_cbl" /tmp/test_deploy/
           cp -r target/release/libs /tmp/test_deploy/
@@ -181,7 +181,7 @@ jobs:
       run: |
         out=target/x86_64-unknown-linux-gnu/release
         cargo build --release --locked --target=x86_64-unknown-linux-gnu
-        install -D "$out/nu_plugin_cbl" dist/community/nu_plugin_cbl
+        install -D "$out/nu_plugin_cbl" dist/default/nu_plugin_cbl
         cargo build --release --locked --features enterprise --target=x86_64-unknown-linux-gnu
         install -D "$out/nu_plugin_cbl" dist/enterprise/nu_plugin_cbl
 
@@ -198,15 +198,15 @@ jobs:
     - name: Create release archive
       run: |
         mkdir -p release
-        for edition in community enterprise; do
+        for edition in default enterprise; do
           rm -rf "stage/$edition" && mkdir -p "stage/$edition"
           cp "dist/$edition/nu_plugin_cbl" "stage/$edition/"
           cp -r target/x86_64-unknown-linux-gnu/release/libs "stage/$edition/"
           tar -czf "release/nu_plugin_cbl-linux-$edition.tar.gz" -C "stage/$edition" nu_plugin_cbl libs
         done
         # The two editions must differ: a mix-up would ship the same binary twice
-        if cmp -s dist/community/nu_plugin_cbl dist/enterprise/nu_plugin_cbl; then
-          echo "the community and enterprise binaries are identical"; exit 1
+        if cmp -s dist/default/nu_plugin_cbl dist/enterprise/nu_plugin_cbl; then
+          echo "the default and enterprise binaries are identical"; exit 1
         fi
 
     - name: Generate checksums

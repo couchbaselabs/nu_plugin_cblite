@@ -21,45 +21,44 @@ A production-ready Nushell plugin for managing Couchbase Lite databases with nat
 
 ## Quick Start
 
-### Using the Installation Script (Recommended)
+### Build from source
 
 ```bash
-# Clone the repository
 git clone https://github.com/couchbaselabs/nu_plugin_cblite.git
 cd nu_plugin_cblite
 
-# Build and install with community edition (default)
-./install.sh community
+# The default build
+cargo build --release
 
-# Or install with enterprise edition
-./install.sh enterprise
+# Or with all the enterprise commands (see "Which build?" below)
+cargo build --release --features enterprise
 ```
 
-### Using Make (Alternative)
+The build puts the Couchbase Lite library in `target/release/libs/`. Keep that folder next to the
+binary: on Linux and macOS the binary finds it through its rpath (`$ORIGIN/libs`,
+`@executable_path/libs`), and on Windows the DLL must sit next to the `.exe`. If you move the binary,
+move `libs/` with it, or point `LD_LIBRARY_PATH` at it.
 
 ```bash
-# Build and install
-make install
-
-# Or for enterprise edition
-make install-enterprise
-```
-
-### Manual Installation
-
-```bash
-# Build the plugin
-cargo build --release --features=community
-
-# Install binary and libraries
-mkdir -p ~/.cargo/bin
-cp target/release/nu_plugin_cbl ~/.cargo/bin/
-cp -r target/release/libs/* ~/.local/lib/nu_plugin_cbl/
-
 # Register with Nushell
-plugin add ~/.cargo/bin/nu_plugin_cbl
+plugin add ./target/release/nu_plugin_cbl
 plugin use cbl
 ```
+
+### Which build?
+
+There is no separate "community" build. Both builds link the Couchbase Lite **enterprise** library:
+the crate's default feature turns it on, and a build with `--no-default-features` does not compile.
+
+| Build | Command | Commands it adds |
+|---|---|---|
+| default | `cargo build --release` | the database, document, query, index, full-text, vector, blob, expiration, watch, schema and Sync Gateway replication commands |
+| enterprise | `cargo build --release --features enterprise` | the default ones, plus `cbl replication-db`, `cbl listener *`, `cbl embed`, `cbl embedder *`, `cbl model info` and `cbl prediction run` |
+| LiteRT | `cargo build --release --features litert` | everything in enterprise, plus `.tflite` models and embedders through LiteRT |
+
+A command that is not part of the default build is simply not registered: `plugin list` does not
+show it. Rebuild with `--features enterprise`. Check the licence terms of the Couchbase Lite
+enterprise library before you redistribute a build.
 
 ## Production Deployment
 
@@ -507,11 +506,11 @@ make dev
 ### 1. System Installation
 
 ```bash
-# Install to system locations
-./install.sh community
-
-# Libraries are installed to ~/.local/lib/nu_plugin_cbl/
-# Binary is installed to ~/.cargo/bin/
+# Put the binary and its libs/ folder together, then register the binary
+mkdir -p ~/.local/share/nu_plugin_cbl
+cp target/release/nu_plugin_cbl ~/.local/share/nu_plugin_cbl/
+cp -r target/release/libs ~/.local/share/nu_plugin_cbl/
+plugin add ~/.local/share/nu_plugin_cbl/nu_plugin_cbl
 ```
 
 ### 2. Container Deployment

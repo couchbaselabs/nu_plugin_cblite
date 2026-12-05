@@ -78,8 +78,10 @@ impl ClientCertFiles {
     #[cfg(not(feature = "enterprise"))]
     fn authenticator(&self, span: Span) -> Result<couchbase_lite::Authenticator, LabeledError> {
         Err(
-            LabeledError::new("Client certificates need the enterprise edition")
-                .with_label("this build is the community edition", span),
+            LabeledError::new("Client certificates need the enterprise feature").with_label(
+                "this build was compiled without it: use `cargo build --features enterprise`",
+                span,
+            ),
         )
     }
 }
