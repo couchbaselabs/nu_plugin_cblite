@@ -16,7 +16,28 @@ let sg_url = "ws://127.0.0.1:4984/mobile"
 let sg_user = "testuser"
 let sg_pass = "testpass"
 
-# ── Test A1: cbl replication watch returns a ListStream of document events ──
+# ── Helpers ──
+
+# HTTP status of a document in the sandbox's 'mobile' database, read through the admin API
+def sg_doc_http_code [id: string] {
+    curl -s -o /dev/null -w '%{http_code}' -u Administrator:password $"http://127.0.0.1:4985/mobile/($id)" | into string
+}
+
+# Best-effort removal of a document from the 'mobile' database (purge needs no revision)
+def sg_purge_doc [id: string] {
+    let body = ({} | insert $id ["*"] | to json --raw)
+    try { curl -s -X POST -u Administrator:password -H 'Content-Type: application/json' -d $body http://127.0.0.1:4985/mobile/_purge | ignore } catch { null }
+}
+
+# The records of a `cbl replication watch` result, whatever shape nushell gave it
+def watch_records [response] {
+    $response | if ($in | describe) =~ "^list" { $in } else { [$in] }
+}
+
+# ── Test A1: cbl replication watch streams the events of a real push ──
+#
+# The stream must succeed, report status events up to "stopped", and report the pushed document
+# without an error: and the document must really be in Sync Gateway afterwards.
 
 def test_realtime_stream_document_events [] {
     print "\n🧪 A1 Testing realtime stream document events..."
@@ -25,7 +46,8 @@ def test_realtime_stream_document_events [] {
     mut stdout = []
     mut stderr = []
 
-    # Setup: register and use a local database
+    sg_purge_doc "a1_doc"
+
     let reg = exec_command { cbm-env register cbl $test_db_name $test_dir } "Register database"
     $all_success = $all_success and $reg.success
     $stdout = ($stdout ++ $reg.stdout)
@@ -36,41 +58,52 @@ def test_realtime_stream_document_events [] {
     $stdout = ($stdout ++ $use_r.stdout)
     $stderr = ($stderr ++ $use_r.stderr)
 
-    # Start a one-shot watch stream; it terminates naturally when the replication
-    # reaches "stopped" and the channel closes.
+    # A document to push, so the stream has something to report
+    let doc_r = exec_command { cbl doc upsert a1_doc {n: 1} -d $test_db_name } "Insert a document to replicate"
+    $all_success = $all_success and $doc_r.success
+    $stdout = ($stdout ++ $doc_r.stdout)
+    $stderr = ($stderr ++ $doc_r.stderr)
+
+    # One-shot push; the stream ends when the replication stops
     let stream_result = exec_command {
-        cbl replication watch $sg_url _default._default --target-username $sg_user --target-password $sg_pass | collect
-    } "Start replication watch stream"
+        cbl replication watch $sg_url _default._default --direction push --target-username $sg_user --target-password $sg_pass | collect
+    } "Watch a one-shot push to Sync Gateway"
+    $all_success = $all_success and $stream_result.success
+    $stdout = ($stdout ++ $stream_result.stdout)
+    $stderr = ($stderr ++ $stream_result.stderr)
 
-    # If the command itself fails (feature not yet implemented), skip gracefully
-    if not $stream_result.success {
-        $stderr = ($stderr ++ ["cbl replication watch not yet implemented — skipping"])
-    } else {
-        let records = $stream_result.response | if ($in | describe) =~ "^list" { $in } else { [$in] }
+    if $stream_result.success {
+        let records = (watch_records $stream_result.response)
 
-        # Stream must emit at least one record (status events always fire)
-        let has_records = assert_true (($records | length) >= 1) "Stream emitted at least 1 record"
-        $all_success = $all_success and $has_records
-
-        # Validate status record schema (always present)
-        let status_recs = $records | where { |r| ($r | get --optional type | default "") == "status" }
-        if ($status_recs | length) >= 1 {
-            let sr = $status_recs | first
-            let has_activity = assert_true ($sr | get --optional activity | is-not-empty) "Status record has activity field"
-            let has_timestamp = assert_true ($sr | get --optional timestamp | is-not-empty) "Status record has timestamp field"
-            $all_success = $all_success and $has_activity and $has_timestamp
+        let statuses = $records | where { |r| ($r | get --optional type | default "") == "status" }
+        let has_status = assert_true (($statuses | length) >= 1) "The stream has status records"
+        $all_success = $all_success and $has_status
+        if ($statuses | length) >= 1 {
+            let last = $statuses | last
+            let has_activity = assert_true ($last | get --optional activity | is-not-empty) "A status record has an activity"
+            let has_timestamp = assert_true ($last | get --optional timestamp | is-not-empty) "A status record has a timestamp"
+            let stopped = assert_true (($last | get --optional activity | default "") == "stopped") "The last status is 'stopped': the replication finished"
+            $all_success = $all_success and $has_activity and $has_timestamp and $stopped
         }
 
-        # Validate document record schema only if any arrived
-        let doc_recs = $records | where { |r| ($r | get --optional type | default "") == "document" }
-        if ($doc_recs | length) >= 1 {
-            let dr = $doc_recs | first
-            let has_direction = assert_true ($dr | get --optional direction | is-not-empty) "Document record has direction field"
-            let has_doc_id = assert_true ($dr | get --optional doc_id | is-not-empty) "Document record has doc_id field"
-            let has_flags = assert_true ($dr | get --optional flags | is-not-empty) "Document record has flags field"
-            $all_success = $all_success and $has_direction and $has_doc_id and $has_flags
+        let pushed = $records
+            | where { |r| ($r | get --optional type | default "") == "document" }
+            | where { |r| ($r | get --optional doc_id | default "") == "a1_doc" }
+        let has_doc = assert_true (($pushed | length) >= 1) "The stream reports the pushed document a1_doc"
+        $all_success = $all_success and $has_doc
+        if ($pushed | length) >= 1 {
+            let dr = $pushed | first
+            let direction_ok = assert_true (($dr | get --optional direction | default "") == "pushed") "The document was pushed"
+            let no_error = assert_true (($dr | get --optional error | default "" | into string | str length) == 0) "The document has no replication error"
+            let has_flags = assert_true ($dr | get --optional flags | is-not-empty) "The document record has flags"
+            $all_success = $all_success and $direction_ok and $no_error and $has_flags
         }
+
+        let in_sg = assert_true ((sg_doc_http_code "a1_doc") == "200") "a1_doc is in Sync Gateway"
+        $all_success = $all_success and $in_sg
     }
+
+    sg_purge_doc "a1_doc"
 
     {
         name: "test_realtime_stream_document_events",
@@ -90,23 +123,27 @@ def test_realtime_stream_status_events [] {
     mut stderr = []
 
     let stream_result = exec_command {
-        cbl replication watch $sg_url _default._default --target-username $sg_user --target-password $sg_pass
+        cbl replication watch $sg_url _default._default --direction push --target-username $sg_user --target-password $sg_pass
             | collect
             | where { |r| ($r | get --optional type | default "") == "status" }
     } "Collect status events from watch stream"
+    $all_success = $all_success and $stream_result.success
+    $stdout = ($stdout ++ $stream_result.stdout)
+    $stderr = ($stderr ++ $stream_result.stderr)
 
-    if not $stream_result.success {
-        $stderr = ($stderr ++ ["cbl replication watch status events not yet implemented — skipping"])
-    } else {
-        let status_records = $stream_result.response
+    if $stream_result.success {
+        let status_records = (watch_records $stream_result.response)
         let has_status = assert_true (($status_records | length) >= 1) "At least one status record received"
         $all_success = $all_success and $has_status
 
         if ($status_records | length) >= 1 {
-            let sr = $status_records | first
-            let has_activity = assert_true ($sr | get --optional activity | is-not-empty) "Status record has activity field"
-            let has_ts = assert_true ($sr | get --optional timestamp | is-not-empty) "Status record has timestamp field"
-            $all_success = $all_success and $has_activity and $has_ts
+            let first_status = $status_records | first
+            let last_status = $status_records | last
+            let has_activity = assert_true ($first_status | get --optional activity | is-not-empty) "Status record has activity field"
+            let has_ts = assert_true ($first_status | get --optional timestamp | is-not-empty) "Status record has timestamp field"
+            let has_progress = assert_true ($first_status | get --optional progress_fraction | is-not-empty) "Status record has progress_fraction field"
+            let stopped = assert_true (($last_status | get --optional activity | default "") == "stopped") "The last status is 'stopped'"
+            $all_success = $all_success and $has_activity and $has_ts and $has_progress and $stopped
         }
     }
 
@@ -118,7 +155,10 @@ def test_realtime_stream_status_events [] {
     }
 }
 
-# ── Test A3: non-continuous replication completes without poll delay ──
+# ── Test A3: a one-shot replication reaches Sync Gateway promptly ──
+#
+# The sandbox has one bucket, hence one database ('mobile'): a second one can't be created on it.
+# The document must arrive in Sync Gateway, and within 5 seconds of the push starting.
 
 def test_async_replication_no_poll_delay [] {
     print "\n🧪 A3 Testing async replication completes without poll delay..."
@@ -127,41 +167,18 @@ def test_async_replication_no_poll_delay [] {
     mut stdout = []
     mut stderr = []
 
-    # Load sync config so --admin-target admin resolves and sga commands work
-    let init_r = exec_command { cbm init -c $"(pwd)/" } "Load sync config"
-    $stdout = ($stdout ++ $init_r.stdout)
-    $stderr = ($stderr ++ $init_r.stderr)
-    if not $init_r.success {
-        return {
-            name: "test_async_replication_no_poll_delay",
-            success: false,
-            stdout: $stdout,
-            stderr: $stderr
-        }
-    }
+    sg_purge_doc "async_timing_doc"
 
-    let sync_r = exec_command { cbm-env use sync admin } "Set admin sync context"
-    $stdout = ($stdout ++ $sync_r.stdout)
-    $stderr = ($stderr ++ $sync_r.stderr)
-    if not $sync_r.success {
-        return {
-            name: "test_async_replication_no_poll_delay",
-            success: false,
-            stdout: $stdout,
-            stderr: $stderr
-        }
-    }
-
-    # Ensure database is set up
     let reg = exec_command { cbm-env register cbl $test_db_name $test_dir } "Register database"
+    $all_success = $all_success and $reg.success
     $stdout = ($stdout ++ $reg.stdout)
     $stderr = ($stderr ++ $reg.stderr)
 
     let use_r = exec_command { cbm-env use cbl $test_db_name } "Use database"
+    $all_success = $all_success and $use_r.success
     $stdout = ($stdout ++ $use_r.stdout)
     $stderr = ($stderr ++ $use_r.stderr)
 
-    # Insert a small document to push
     let doc_r = exec_command {
         cbl doc upsert async_timing_doc {value: 42} --database $test_db_name
     } "Insert timing test document"
@@ -169,43 +186,46 @@ def test_async_replication_no_poll_delay [] {
     $stdout = ($stdout ++ $doc_r.stdout)
     $stderr = ($stderr ++ $doc_r.stderr)
 
-    # Measure wall-clock time of a one-shot push replication
-    let sg_db = "async_test"
-    try { sga db delete $sg_db } catch { null }
-    sleep 2sec
-    let sg_create = exec_command {
-        '{"bucket":"mobile","num_index_replicas":0}' | sga db create $sg_db
-    } $"Create SG database ($sg_db)"
-    $stdout = ($stdout ++ $sg_create.stdout)
-    $stderr = ($stderr ++ $sg_create.stderr)
+    let before = assert_true ((sg_doc_http_code "async_timing_doc") != "200") "The document is not in Sync Gateway yet"
+    $all_success = $all_success and $before
 
     let start_ns = date now | into int
     let repl_r = exec_command {
-        cbl replication push $sg_db _default._default --admin-target admin --name $test_db_name
+        cbl replication push "mobile" _default._default --target-url "ws://127.0.0.1:4984" --target-username $sg_user --target-password $sg_pass --name $test_db_name
     } "One-shot push replication"
-    let end_ns = date now | into int
-    let duration_ms = ($end_ns - $start_ns) / 1_000_000
-
     $all_success = $all_success and $repl_r.success
     $stdout = ($stdout ++ $repl_r.stdout)
     $stderr = ($stderr ++ $repl_r.stderr)
 
+    # Poll Sync Gateway every 200 ms, up to 10 seconds, for the document
+    mut arrived_ms = -1
     if $repl_r.success {
-        # Wait for background thread to finish
+        loop {
+            if (sg_doc_http_code "async_timing_doc") == "200" {
+                $arrived_ms = (((date now | into int) - $start_ns) / 1_000_000 | into int)
+                break
+            }
+            if (((date now | into int) - $start_ns) / 1_000_000) > 10000 { break }
+            sleep 200ms
+        }
+
+        # Wait for the replication's background thread to finish
         let repl_id = $repl_r.response
             | where { |row| ($row | into string) | str contains "Replication ID:" }
             | first
             | str replace "Replication ID: " ""
         if ($repl_id | str length) > 0 {
-            wait_for_replication $repl_id 30 | ignore
+            let finished = assert_true (wait_for_replication $repl_id 30) "The replication finished (it left the registry)"
+            $all_success = $all_success and $finished
         }
     }
 
-    # Assert completes in under 5 seconds (5000 ms)
-    let fast_enough = assert_true ($duration_ms < 5000) $"Replication completed in ($duration_ms)ms, must be under 5000ms"
+    let arrived = assert_true ($arrived_ms >= 0) "The document reached Sync Gateway"
+    $all_success = $all_success and $arrived
+    let fast_enough = assert_true ($arrived_ms >= 0 and $arrived_ms < 5000) $"The document arrived in ($arrived_ms) ms, must be under 5000 ms"
     $all_success = $all_success and $fast_enough
 
-    try { sga db delete $sg_db } catch { null }
+    sg_purge_doc "async_timing_doc"
 
     {
         name: "test_async_replication_no_poll_delay",
@@ -276,9 +296,14 @@ def test_vector_index_create_and_query [] {
     $stderr = ($stderr ++ $idx_r.stderr)
 
     if not $idx_r.success {
-        # Extension not available — skip the rest of this test rather than failing
-        $stderr = ($stderr ++ ["CouchbaseLiteVectorSearch extension not available — skipping vector index test"])
-        print "⚠️  Vector search extension not available — skipping test_vector_index_create_and_query"
+        # A missing extension is a failure, unless this machine is known not to have it
+        if ($env | get --optional CBLITE_SKIP_VECTOR | default "") == "1" {
+            $stderr = ($stderr ++ ["vector search skipped: CBLITE_SKIP_VECTOR=1"])
+            print "⚠️  Skipping test_vector_index_create_and_query (CBLITE_SKIP_VECTOR=1)"
+        } else {
+            $all_success = false
+            $stderr = ($stderr ++ ["the vector index could not be created: is the Couchbase Lite Vector Search extension installed (CBLITE_VECTOR_SEARCH_PATH)? Set CBLITE_SKIP_VECTOR=1 to skip this test"])
+        }
     } else {
         $all_success = $all_success and $idx_r.success
 
@@ -295,6 +320,12 @@ def test_vector_index_create_and_query [] {
             let row_count = $rows | length
             let has_rows = assert_true ($row_count >= 1) $"Vector query returned at least 1 row, got ($row_count)"
             $all_success = $all_success and $has_rows
+            if $row_count >= 1 {
+                # [1,0,0,0] is vec_doc_1 itself: its distance is 0
+                let nearest = $rows | first | get --optional id | default ""
+                let is_nearest = assert_true ($nearest == "vec_doc_1") $"The nearest vector is vec_doc_1, got '($nearest)'"
+                $all_success = $all_success and $is_nearest
+            }
         }
     }
 
@@ -332,8 +363,8 @@ def test_predictive_query [] {
     $stderr = ($stderr ++ $reg_model.stderr)
 
     if not $reg_model.success {
-        # cbl prediction not yet implemented — skip the rest of this test
-        $stderr = ($stderr ++ ["cbl prediction not yet implemented — skipping"])
+        # Registering the model must work: that is what this test is about
+        $all_success = false
     } else {
         $all_success = $all_success and $reg_model.success
 
