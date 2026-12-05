@@ -13,7 +13,9 @@ env:
 
 jobs:
   test:
-    name: Test
+    name: Build and package
+    # The tests run in tests.yml (unit, integration, Linux full, acceptance): this job builds the
+    # release binaries and checks that they load with the libraries they ship with.
     runs-on: ubuntu-22.04
     steps:
     - uses: actions/checkout@v4
@@ -51,79 +53,18 @@ jobs:
           target
         key: ${{ runner.os }}-cargo-cbl${{ env.CBL_VERSION }}-${{ hashFiles('**/Cargo.lock') }}
 
-    - name: Run tests
-      id: run-tests
-      continue-on-error: true  # always generate the report even when tests fail
+    # Both builds write target/release/nu_plugin_cbl: copy each binary out before the next build,
+    # or the second one overwrites the first. (The default features already include the Couchbase
+    # Lite enterprise bindings; `enterprise` adds the embedders.)
+    - name: Build release binary (default features)
       run: |
-        mkdir -p ctrf
-        echo "START_MS=$(date +%s%3N)" >> $GITHUB_ENV
-        cargo test --verbose 2>&1 | tee /tmp/cargo-test-output.txt
-        exit_code=${PIPESTATUS[0]}
-        echo "END_MS=$(date +%s%3N)" >> $GITHUB_ENV
-        exit $exit_code
-
-    - name: Generate CTRF report
-      if: always()
-      run: |
-        python3 << 'PYEOF'
-        import json, re, os
-
-        start_ms = int(os.environ.get('START_MS', 0))
-        end_ms   = int(os.environ.get('END_MS',   0))
-
-        try:
-            output = open('/tmp/cargo-test-output.txt').read()
-        except FileNotFoundError:
-            output = ''
-
-        tests = []
-        for m in re.finditer(r'^test (.+?) \.\.\. (ok|FAILED|ignored)', output, re.MULTILINE):
-            name, result = m.group(1), m.group(2)
-            status = 'passed' if result == 'ok' else 'failed' if result == 'FAILED' else 'skipped'
-            tests.append({'name': name, 'status': status})
-
-        passed  = sum(1 for t in tests if t['status'] == 'passed')
-        failed  = sum(1 for t in tests if t['status'] == 'failed')
-        skipped = sum(1 for t in tests if t['status'] == 'skipped')
-
-        report = {
-            'reportFormat': 'CTRF',
-            'specVersion': '1.0.0',
-            'results': {
-                'tool': {'name': 'cargo-test'},
-                'summary': {
-                    'tests': len(tests), 'passed': passed, 'failed': failed,
-                    'skipped': skipped, 'pending': 0, 'other': 0,
-                    'start': start_ms, 'stop': end_ms,
-                },
-                'tests': tests,
-            },
-        }
-
-        os.makedirs('ctrf', exist_ok=True)
-        with open('ctrf/results.json', 'w') as f:
-            json.dump(report, f, indent=2)
-        print(f'CTRF: {len(tests)} tests — {passed} passed, {failed} failed, {skipped} skipped')
-        PYEOF
-
-    - name: Publish test report
-      uses: ctrf-io/github-test-reporter@v1
-      if: always()
-      continue-on-error: true  # requires GitHub Actions infrastructure; not available in act
-      with:
-        report-path: 'ctrf/*.json'
-      env:
-        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-    - name: Fail if tests failed
-      if: steps.run-tests.outcome == 'failure'
-      run: exit 1
-
-    - name: Build release binary (community)
-      run: cargo build --release
+        cargo build --release --locked
+        install -D target/release/nu_plugin_cbl dist/community/nu_plugin_cbl
 
     - name: Build release binary (enterprise)
-      run: cargo build --release --features enterprise
+      run: |
+        cargo build --release --locked --features enterprise
+        install -D target/release/nu_plugin_cbl dist/enterprise/nu_plugin_cbl
 
     - name: Collect runtime libraries
       run: |
@@ -141,16 +82,24 @@ jobs:
         cp /usr/local/lib/libgomp.so.1 target/release/libs/ 2>/dev/null || true
         ls -la target/release/libs/
 
+    - name: Check the editions differ
+      run: |
+        if cmp -s dist/community/nu_plugin_cbl dist/enterprise/nu_plugin_cbl; then
+          echo "the community and enterprise binaries are identical"; exit 1
+        fi
+
     - name: Test binary portability
       run: |
-        mkdir -p /tmp/test_deploy
-        cp target/release/nu_plugin_cbl /tmp/test_deploy/
-        cp -r target/release/libs /tmp/test_deploy/
         # Nushell plugins exit 1 when run directly (they require the Nushell host process).
-        # Verify the binary loads and produces the expected message rather than a library error.
-        output=$(LD_LIBRARY_PATH=/tmp/test_deploy/libs /tmp/test_deploy/nu_plugin_cbl 2>&1 || true)
-        echo "$output"
-        echo "$output" | grep -q "Nushell" || { echo "Unexpected output — possible missing library or crash"; exit 1; }
+        # Verify each binary loads and produces the expected message rather than a library error.
+        for edition in community enterprise; do
+          rm -rf /tmp/test_deploy && mkdir -p /tmp/test_deploy
+          cp "dist/$edition/nu_plugin_cbl" /tmp/test_deploy/
+          cp -r target/release/libs /tmp/test_deploy/
+          output=$(LD_LIBRARY_PATH=/tmp/test_deploy/libs /tmp/test_deploy/nu_plugin_cbl 2>&1 || true)
+          echo "[$edition] $output"
+          echo "$output" | grep -q "Nushell" || { echo "[$edition] unexpected output: possible missing library or crash"; exit 1; }
+        done
 
     - name: Upload artifacts
       uses: actions/upload-artifact@v4
@@ -158,7 +107,7 @@ jobs:
       with:
         name: nu_plugin_cbl-${{ runner.os }}
         path: |
-          target/release/nu_plugin_cbl
+          dist/
           target/release/libs/
 
   build-docker:
@@ -199,6 +148,7 @@ jobs:
         push: true
         tags: ${{ steps.meta.outputs.tags }}
         labels: ${{ steps.meta.outputs.labels }}
+
   release:
     name: Create Release
     runs-on: ubuntu-22.04
@@ -220,10 +170,15 @@ jobs:
     - name: Add Linux x86_64 target
       run: rustup target add x86_64-unknown-linux-gnu
 
+    # Both builds write the same output path: copy each binary out before the next build, or the
+    # second overwrites the first and both archives would hold the enterprise binary.
     - name: Build release binaries
       run: |
-        cargo build --release --target=x86_64-unknown-linux-gnu
-        cargo build --release --features enterprise --target=x86_64-unknown-linux-gnu
+        out=target/x86_64-unknown-linux-gnu/release
+        cargo build --release --locked --target=x86_64-unknown-linux-gnu
+        install -D "$out/nu_plugin_cbl" dist/community/nu_plugin_cbl
+        cargo build --release --locked --features enterprise --target=x86_64-unknown-linux-gnu
+        install -D "$out/nu_plugin_cbl" dist/enterprise/nu_plugin_cbl
 
     - name: Collect runtime libraries
       run: |
@@ -238,10 +193,16 @@ jobs:
     - name: Create release archive
       run: |
         mkdir -p release
-        tar -czf release/nu_plugin_cbl-linux-community.tar.gz \
-          -C target/x86_64-unknown-linux-gnu/release nu_plugin_cbl libs
-        tar -czf release/nu_plugin_cbl-linux-enterprise.tar.gz \
-          -C target/x86_64-unknown-linux-gnu/release nu_plugin_cbl libs
+        for edition in community enterprise; do
+          rm -rf "stage/$edition" && mkdir -p "stage/$edition"
+          cp "dist/$edition/nu_plugin_cbl" "stage/$edition/"
+          cp -r target/x86_64-unknown-linux-gnu/release/libs "stage/$edition/"
+          tar -czf "release/nu_plugin_cbl-linux-$edition.tar.gz" -C "stage/$edition" nu_plugin_cbl libs
+        done
+        # The two editions must differ: a mix-up would ship the same binary twice
+        if cmp -s dist/community/nu_plugin_cbl dist/enterprise/nu_plugin_cbl; then
+          echo "the community and enterprise binaries are identical"; exit 1
+        fi
 
     - name: Generate checksums
       run: |
