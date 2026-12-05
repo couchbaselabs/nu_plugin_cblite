@@ -1,5 +1,7 @@
 # Multi-stage build for production deployment
-FROM rust:latest AS builder
+# The same Debian release as the runtime image below: a binary built against a newer glibc does
+# not start on an older one
+FROM rust:1-bookworm AS builder
 
 # bindgen (Couchbase Lite bindings) needs libclang
 RUN apt-get update && apt-get install -y --no-install-recommends libclang-dev \
