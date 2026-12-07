@@ -489,10 +489,18 @@ See "Containers" above for how to copy the plugin out of the image.
 
 ### 3. Release Archives
 
-On every push to `main`, CI builds `nu_plugin_cbl-linux-default.tar.gz` and
-`nu_plugin_cbl-linux-enterprise.tar.gz` (the binary and its `libs/`) and a `checksums.txt`. Nothing
-publishes or stores them yet: the "Create GitHub release" step needs a tag, and the workflow is not
-triggered by tags.
+Pushing a tag that starts with `v` (for example `v0.2.0`) makes CI build
+`nu_plugin_cbl-linux-default.tar.gz` and `nu_plugin_cbl-linux-enterprise.tar.gz` (the binary and its
+`libs/`) with a `checksums.txt`, and publish them as a GitHub release with generated notes. A tag with a
+`-` in it, such as `v0.2.0-rc1`, makes a prerelease. The tag must match `version` in `Cargo.toml`
+(without the `-rc1` part), or the job stops before building anything. The archives bundle the Couchbase
+Lite enterprise library: see "Which build?" above.
+
+```bash
+git tag v0.2.0 && git push origin v0.2.0
+```
+
+The same tag also pushes the Docker image with the version tags (`0.2.0`, `0.2`).
 
 ### 4. CI/CD Deployment
 
@@ -500,7 +508,8 @@ The workflows automatically:
 - run the tests on all pushes and pull requests (`tests.yml`);
 - check the dependencies for known advisories and licences (`supply-chain.yml`);
 - build the release binaries and check that each loads with its libraries (`ci.yml`);
-- build the Docker image and push it to the GitHub Container Registry on `main`.
+- build the Docker image and push it to the GitHub Container Registry on `main` and on version tags;
+- publish a GitHub release with the archives when a `v*` tag is pushed.
 ## Security Considerations
 
 - **Non-root containers** for production deployment
