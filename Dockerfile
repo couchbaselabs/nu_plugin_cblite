@@ -25,6 +25,15 @@ ARG FEATURES=""
 
 # Build in release mode, with the exact versions of Cargo.lock
 RUN cargo build --release --locked ${FEATURES:+--features "$FEATURES"}
+
+# The licences that go with the image: this plugin's (Apache-2.0) and the one the bundled Couchbase
+# Lite enterprise library comes with (a Couchbase licence agreement, not Apache-2.0). The second one is
+# read from the crate that provides the library; the build fails if it is not there.
+COPY LICENSE /licenses/LICENSE
+RUN set -e; \
+    f=$(ls /usr/local/cargo/git/checkouts/couchbase-lite-rust-*/*/libcblite_enterprise/LICENSE.txt | head -n 1); \
+    cp "$f" /licenses/libcblite-enterprise-LICENSE.txt
+
 # Production stage
 FROM debian:bookworm-slim
 
@@ -43,6 +52,9 @@ WORKDIR /app
 # Copy the binary and its bundled libraries from builder stage
 COPY --from=builder /app/target/release/nu_plugin_cbl /usr/local/bin/
 COPY --from=builder /app/target/release/libs /usr/local/lib/nu_plugin_cbl/
+
+# Licences: the plugin's, and the Couchbase Lite library's
+COPY --from=builder /licenses /usr/share/licenses/nu_plugin_cbl
 
 # Set proper ownership and permissions
 RUN chown -R nu_plugin:nu_plugin /usr/local/bin/nu_plugin_cbl /usr/local/lib/nu_plugin_cbl && \
