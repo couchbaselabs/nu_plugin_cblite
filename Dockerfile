@@ -72,7 +72,7 @@ RUN LD_LIBRARY_PATH=/usr/local/lib/nu_plugin_cbl ldd /usr/local/bin/nu_plugin_cb
 USER nu_plugin
 
 # Set the library path for runtime
-ENV LD_LIBRARY_PATH="/usr/local/lib/nu_plugin_cbl:$LD_LIBRARY_PATH"
+ENV LD_LIBRARY_PATH="/usr/local/lib/nu_plugin_cbl"
 
 # Default command (can be overridden)
 CMD ["/usr/local/bin/nu_plugin_cbl", "--help"]
