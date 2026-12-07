@@ -211,11 +211,17 @@ jobs:
     - name: Create release archive
       run: |
         mkdir -p release
+        # The licences that go with the binaries: this plugin's (Apache-2.0), and the one the bundled
+        # Couchbase Lite library comes with (a Couchbase licence agreement, not Apache-2.0), read from
+        # the crate that provides the library. If it is not found, cp fails and so does the job.
+        lib_licence=$(ls "$HOME"/.cargo/git/checkouts/couchbase-lite-rust-*/*/libcblite_enterprise/LICENSE.txt | head -n 1)
         for edition in default enterprise; do
-          rm -rf "stage/$edition" && mkdir -p "stage/$edition"
+          rm -rf "stage/$edition" && mkdir -p "stage/$edition/licenses"
           cp "dist/$edition/nu_plugin_cbl" "stage/$edition/"
           cp -r target/x86_64-unknown-linux-gnu/release/libs "stage/$edition/"
-          tar -czf "release/nu_plugin_cbl-linux-$edition.tar.gz" -C "stage/$edition" nu_plugin_cbl libs
+          cp LICENSE "stage/$edition/licenses/LICENSE"
+          cp "$lib_licence" "stage/$edition/licenses/libcblite-enterprise-LICENSE.txt"
+          tar -czf "release/nu_plugin_cbl-linux-$edition.tar.gz" -C "stage/$edition" nu_plugin_cbl libs licenses
         done
         # The two editions must differ: a mix-up would ship the same binary twice
         if cmp -s dist/default/nu_plugin_cbl dist/enterprise/nu_plugin_cbl; then

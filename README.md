@@ -490,8 +490,8 @@ See "Containers" above for how to copy the plugin out of the image.
 ### 3. Release Archives
 
 Pushing a tag that starts with `v` (for example `v0.2.0`) makes CI build
-`nu_plugin_cbl-linux-default.tar.gz` and `nu_plugin_cbl-linux-enterprise.tar.gz` (the binary and its
-`libs/`) with a `checksums.txt`, and publish them as a GitHub release with generated notes. A tag with a
+`nu_plugin_cbl-linux-default.tar.gz` and `nu_plugin_cbl-linux-enterprise.tar.gz` (the binary, its
+`libs/` and a `licenses/` folder with this plugin's licence and the one the Couchbase Lite library comes with) and a `checksums.txt`, and publish them as a GitHub release with generated notes. A tag with a
 `-` in it, such as `v0.2.0-rc1`, makes a prerelease. The tag must match `version` in `Cargo.toml`
 (without the `-rc1` part), or the job stops before building anything. The archives bundle the Couchbase
 Lite enterprise library: see "Which build?" above.
