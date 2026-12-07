@@ -233,6 +233,56 @@ directory before the plugin starts, so it is loaded before any database is opene
 
 ![Schema](docs/schema.gif)
 
+### Syncing with Sync Gateway
+
+Recordings of real output against Sync Gateway 4.0.4 (enterprise), run in memory. In them Sync Gateway
+listens on 14984 (public) and 14985 (admin), because 4984 and 4985 were taken on the recording machine.
+
+**Push local documents, pull remote ones**: `cbl replication push` and `pull`, and `sga` to look at
+the Sync Gateway side.
+
+![Push and pull](docs/sg-push-pull.gif)
+
+**Live two-way sync**: `cbl replication watch --continuous` streams a `document` event for each
+document that is pushed or pulled, while one terminal writes locally and the other through Sync Gateway.
+
+![Live sync](docs/sg-live-sync.gif)
+
+**The same document edited on both sides**: `--conflict-resolver` takes `local`, `remote`, `newest` or
+`delete` (or a closure, with `cbl replication watch`). With `local` the local version wins locally, and
+a one-shot `cbl replication both` leaves Sync Gateway with its own version: one more sync pushes the
+winner, as the last steps of the recording show.
+
+![Conflicts](docs/sg-conflicts.gif)
+
+Couchbase Lite 4.x needs **Sync Gateway 4.0 or later**. Against Sync Gateway 3.3.0 pulling worked but
+every push was rejected with `HTTP 400 'Invalid revision ID'`: the new revision IDs (version vectors)
+are not understood by 3.x.
+
+To try it without a Couchbase Server, run Sync Gateway on an in-memory bucket. This config disables
+the admin authentication, so use it for local experiments only:
+
+```bash
+cat > sg.json <<'EOF'
+{
+  "bootstrap": {"server": "walrus:"},
+  "api": {
+    "public_interface": ":4984",
+    "admin_interface": "0.0.0.0:4985",
+    "admin_interface_authentication": false,
+    "metrics_interface_authentication": false
+  }
+}
+EOF
+docker run -d --name sg -p 4984:4984 -p 4985:4985 -v "$PWD/sg.json:/etc/sync_gateway/sg.json:ro" \
+  couchbase/sync-gateway:4.0.4-enterprise /etc/sync_gateway/sg.json
+
+# a database and a user (the data is lost when the container stops)
+curl -X PUT http://127.0.0.1:4985/mobile/ -H 'Content-Type: application/json' \
+  -d '{"bucket":"mobile","num_index_replicas":0}'
+curl -X PUT http://127.0.0.1:4985/mobile/_user/testuser -H 'Content-Type: application/json' \
+  -d '{"password":"testpass","admin_channels":["*"]}'
+```
 ### Paths
 
 A relative path given to a command (`--db-path`, `cbm-env register`, files to import or export,
