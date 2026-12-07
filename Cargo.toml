@@ -10,7 +10,6 @@ opt-level = 1
 opt-level = 1
 [profile.release.package.tract-nnef]
 opt-level = 1
-members = ["openapi-macro/openapi_plugin_macro", "tauri-plugin-cblite"]
 
 [package]
 name = "nu_plugin_cbl"

@@ -10,10 +10,8 @@ A production-ready Nushell plugin for managing Couchbase Lite databases with nat
 - 🚀 **Self-contained binaries** with bundled native libraries
 - 🐳 **Docker support** with multi-stage builds
 - 🔄 **CI/CD integration** with GitHub Actions
-- 📦 **Multiple deployment options** (system packages, containers, archives)
-- 🔒 **Security hardened** with proper permissions and non-root containers
-- ⚡ **High performance** with optimized native library handling
-- 🛠️ **Easy installation** with automated setup scripts
+- 📦 **Several ways to get it**: build from source, release archives (Linux), or the container image
+- 🔒 **Non-root container** with the plugin's libraries registered for the linker
 - 🌐 **Couchbase Capella App Services** REST API integration
 - 👥 **User and role management** for App Services
 - 📊 **Metrics and monitoring** capabilities

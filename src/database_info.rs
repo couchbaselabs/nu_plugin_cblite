@@ -34,14 +34,6 @@ impl DatabaseInfo {
         }
     }
 
-    pub fn get_active_scope(&self) -> Option<String> {
-        self.active_scope.lock_or_recover().clone()
-    }
-
-    pub fn get_active_collection(&self) -> Option<String> {
-        self.active_collection.lock_or_recover().clone()
-    }
-
     pub fn set_active_scope(&self, scope: Option<String>) {
         *self.active_scope.lock_or_recover() = scope;
     }

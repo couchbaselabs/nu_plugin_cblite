@@ -81,27 +81,6 @@ impl CblContext {
         );
     }
 
-    pub fn set_prompt(&self, engine: &EngineInterface, span: Span) {
-        if let Some(left) = self.left_prompt.as_ref() {
-            let _ = engine.add_env_var("PROMPT_COMMAND", left.clone());
-        }
-        let _ = engine.add_env_var(
-            "PROMPT_COMMAND_RIGHT",
-            self.right_prompt
-                .as_ref()
-                .unwrap_or(&Value::string(String::new(), span))
-                .clone(),
-        );
-    }
-
-    pub fn get_prompt(&self, _span: Span) -> String {
-        let (db_name, scope_name, collection_name, sync_name) = self.get_prompt_data();
-        format!(
-            "🛢️ {} in 🗄  {}.{} 🖧 {}",
-            db_name, scope_name, collection_name, sync_name
-        )
-    }
-
     pub fn set_context_prompt(&self, engine: &EngineInterface, span: Span, prompt: String) {
         let _ = engine.add_env_var("PROMPT_COMMAND", nu_protocol::Value::string(prompt, span));
         let _ = engine.add_env_var(
@@ -287,19 +266,6 @@ impl CblContext {
         }
     }
 
-    pub fn get_full_collection_path(&self) -> Option<String> {
-        if let Some(active_db_name) = &*self.active.lock_or_recover()
-            && let Some(db_info) = self.registered_databases.get(active_db_name)
-            && let (Some(scope), Some(collection)) = (
-                &*db_info.active_scope.lock_or_recover(),
-                &*db_info.active_collection.lock_or_recover(),
-            )
-        {
-            return Some(format!("{}.{}", scope, collection));
-        }
-        None
-    }
-
     pub fn get_active_database(&self) -> Option<Database> {
         let active_db_clone = self.active_database.clone();
         let active_guard = active_db_clone.lock_or_recover();
@@ -338,36 +304,6 @@ impl CblContext {
 
     pub fn get_registered_admin_syncs(&self) -> &HashMap<String, SyncInfo> {
         &self.registered_admin_syncs
-    }
-
-    pub fn register_public_sync(&mut self, name: String, sync_info: SyncInfo) {
-        self.registered_public_syncs.insert(name, sync_info);
-    }
-
-    pub fn register_admin_sync(&mut self, name: String, sync_info: SyncInfo) {
-        self.registered_admin_syncs.insert(name, sync_info);
-    }
-
-    pub fn unregister_public_sync(&mut self, name: &str) -> bool {
-        if let Some(current_sync) = &*self.active_sync.lock_or_recover()
-            && current_sync == name
-            && self.registered_public_syncs.contains_key(name)
-        {
-            let mut active_sync_guard = self.active_sync.lock_or_recover();
-            *active_sync_guard = None;
-        }
-        self.registered_public_syncs.remove(name).is_some()
-    }
-
-    pub fn unregister_admin_sync(&mut self, name: &str) -> bool {
-        if let Some(current_sync) = &*self.active_sync.lock_or_recover()
-            && current_sync == name
-            && self.registered_admin_syncs.contains_key(name)
-        {
-            let mut active_sync_guard = self.active_sync.lock_or_recover();
-            *active_sync_guard = None;
-        }
-        self.registered_admin_syncs.remove(name).is_some()
     }
 
     pub fn use_sync(&mut self, name: &str) -> Result<(), String> {

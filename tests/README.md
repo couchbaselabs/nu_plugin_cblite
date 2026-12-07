@@ -1,130 +1,69 @@
-# CouchbaseLite Plugin Integration Tests
+# Tests
 
-This directory contains comprehensive integration tests for the CouchbaseLite Nushell plugin.
+Three Nushell suites run the plugin against real Couchbase Lite databases, and against a real Sync
+Gateway. The Rust unit tests are in `src/` and run with `cargo test`.
 
-## Test Coverage
+| Suite | File | Tests | Needs |
+|---|---|---|---|
+| Integration | `cblite_integration_test.nu` | 26 | the plugin, registered in Nushell |
+| Acceptance | `cblite_acceptance_test.nu` | 5 | Docker: it starts a Couchbase Server and Sync Gateway sandbox |
+| Sync Gateway | `cblite_sg_test.nu` | 2 | Docker, the same sandbox |
 
-The integration test (`integration_test.nu`) covers all the scenarios specified in the requirements:
+The other files are helpers: `test_utils.nu` (running a command and checking its result, `run_tests`),
+`ctrf_reporter.nu` (the CTRF reports), `setup.nu` (starting and stopping the sandbox, built from
+`../Sandbox_Dockerfile`) and `config` and `.cbm/config` (the Sync Gateway connections the suites load
+with `cbm init`).
 
-### ✅ Plugin Lifecycle
-- **Plugin Initialization**: `cbl init` and status verification
-- **Plugin Status**: `cbl status` checks
-- **Plugin Closure**: `cbl close` and final status verification
+## Running them
 
-### ✅ Database Operations
-- **Database Creation**: Create memory and memory2 databases
-- **Database Existence**: `cbl-db exists` verification
-- **Database Deletion**: `cbl-db delete` operations
-- **Database Structure**: Export/import schema operations
+You need Nushell 0.117 (the version the plugin is built for) and a build of the plugin, registered:
 
-### ✅ Schema Management
-- **Scope Creation**: Create `semcache` and `rag` scopes
-- **Collection Creation**:
-  - `query` collection in `semcache` scope
-  - `conversations` collection in `rag` scope
-  - `documentation` collection in `rag` scope
-- **Collection Deletion**: Remove collections and scopes
-
-### ✅ Document Operations
-- **Document Import**: Import sample conversation and documentation data
-- **Document Retrieval**: `cbl-doc get` operations
-- **Document Existence**: `cbl-doc exists` checks
-- **Document Listing**: `cbl-doc list` operations
-- **Document Insertion**: `cbl-doc insert` with duplicate prevention testing
-- **Document Upsert**: `cbl-doc upsert` operations
-- **Document Removal**: `cbl-doc remove` operations
-
-### ✅ Query and Indexing
-- **SQL Queries**: Execute SELECT queries on collections
-- **Index Creation**: Create indexes for query optimization
-- **Performance Verification**: Query execution with and without indexes
-
-## Test Structure
-
-The test is organized into logical sections:
-
-1. **Initialization Test** - Plugin setup and status
-2. **Database Creation Test** - Memory database creation
-3. **Schema Test** - Scopes and collections creation
-4. **Export/Import Test** - Database structure operations
-5. **Collection Management Test** - Deletion operations
-6. **Data Import Test** - Sample data import
-7. **Document Operations Test** - Full CRUD operations
-8. **Query and Indexing Test** - Query performance with indexes
-9. **Plugin Closure Test** - Clean shutdown
-10. **Database Cleanup Test** - Final cleanup operations
-
-## Running the Tests
-
-### Prerequisites
-- Nushell must be installed and available in PATH
-- CouchbaseLite plugin must be properly installed
-- Write permissions for test data directory
-
-### Execution
 ```bash
-# Make sure the test file is executable
-chmod +x tests/cblite_integration_test.nu
+cargo build --features enterprise
+nu -c 'plugin add ./target/debug/nu_plugin_cbl'
 
-# Run the integration tests
-./tests/cblite_integration_test.nu
+cd tests
+nu cblite_integration_test.nu
+nu cblite_acceptance_test.nu     # Docker must be running
+nu cblite_sg_test.nu             # Docker must be running
 ```
 
-### Expected Output
-The test will output detailed progress information:
-```
-🚀 Starting CouchbaseLite Plugin Integration Tests
-=================================================
+A suite exits with a non-zero code when a test fails. `--only <test>` runs one test of the integration
+or Sync Gateway suite, for example `nu cblite_integration_test.nu --only test_watch`.
 
-🧪 Testing plugin initialization...
-✅ Plugin initialization
-✅ Plugin status check
+### What the tests look for in the environment
 
-🧪 Testing memory database creation...
-✅ Create memory database
-✅ Database memory exists
+- `CBLITE_VECTOR_SEARCH_PATH`: the folder with the Couchbase Lite Vector Search extension. Without it
+  the vector index tests fail; set `CBLITE_SKIP_VECTOR=1` to skip the one in the acceptance suite.
+- The embedding model tests (`test_embedder_models`) each run when their variable is set and are
+  skipped when it is not: `CBLITE_ONNX_MINILM`, `CBLITE_TFLITE_EMBEDDER`, `CBLITE_TFLITE_GRANITE` and
+  `CBLITE_TFLITE_GEMMA` name the folders or files. A variable that points at a missing file fails the
+  test. The LiteRT ones also need a plugin built with `--features litert`. The header of the test in
+  `cblite_integration_test.nu` lists what each expects.
+- A client certificate check is skipped when `openssl` is not on the PATH.
 
-... (additional test sections)
+## What they cover
 
-=================================================
-🎉 All integration tests passed successfully!
+The integration suite (in this order): plugin initialization, memory database creation, scopes and
+collections, export of a database structure, import into a second database, deleting collections,
+importing sample data, document operations, queries and indexes, closing the plugin, database
+operations, document expiration, `cbl watch`, full-text search, blobs, the replication registry,
+peer-to-peer listeners, standalone blobs, field encryption keys, value types, conflict resolvers,
+secure listeners, vector indexes, embedders, embedding models and prediction models.
 
-🧹 Cleaning up test files...
-✅ Cleanup completed
-```
+The acceptance suite: the replication stream (document events, then status events), a one-shot
+replication that reaches Sync Gateway promptly, a vector index and its nearest neighbour, and a
+predictive query. The Sync Gateway suite: replication with a user, and replication that survives the
+sandbox being stopped and restarted.
 
-## Test Data
+## Files they create
 
-The test creates temporary data in `./test_data/` directory which is automatically cleaned up after test completion. The test data includes:
+Each suite works in a folder of its own (`test_data`, `test_data_acceptance`) and writes a CTRF report
+(`ctrf-report.json`, `ctrf-report-acceptance.json`, `ctrf-report-sg.json`). None of these is tracked by
+git. CI uploads the reports as artifacts and fails if the acceptance or Sync Gateway report is missing.
 
-- **Sample Conversations**: JSON data for testing conversation imports
-- **Sample Documentation**: JSON data for testing documentation imports
-- **Test Databases**: `memory` and `memory2` databases in test directory
+## In CI
 
-## Error Handling
-
-The test includes comprehensive error handling:
-
-- **Command Failures**: Tests fail gracefully with descriptive error messages
-- **Assertion Failures**: Clear indication of which specific assertion failed
-- **Cleanup**: Automatic cleanup even if tests fail partway through
-- **Status Reporting**: Detailed success/failure reporting for each test section
-
-## Customization
-
-You can modify the test behavior by adjusting these variables in the test file:
-
-- `test_db_name`: Primary test database name (default: "memory")
-- `test_db2_name`: Secondary test database name (default: "memory2")
-- `test_dir`: Test data directory (default: "./test_data")
-
-## Troubleshooting
-
-If tests fail:
-
-1. **Plugin Not Found**: Ensure the CouchbaseLite plugin is properly installed
-2. **Permission Errors**: Check write permissions for test directory
-3. **Database Errors**: Verify CouchbaseLite installation and configuration
-4. **Command Not Found**: Ensure Nushell is in your PATH
-
-For detailed error information, run the test with verbose output or check the individual command outputs in the test failure messages.
+`.github/workflows/tests.yml` runs the unit tests (with formatting and clippy), the integration suite,
+a Linux job with LiteRT and the models, and the acceptance and Sync Gateway suites against the Docker
+sandbox.

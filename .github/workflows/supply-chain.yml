@@ -23,9 +23,6 @@ jobs:
   deny:
     name: cargo deny
     runs-on: ubuntu-22.04
-    # The configuration (deny.toml) was written without a first run: until this job has been
-    # green once, a failure is reported but does not block. Remove the next line then.
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
       - uses: EmbarkStudios/cargo-deny-action@v2
@@ -35,7 +32,6 @@ jobs:
   audit:
     name: cargo audit
     runs-on: ubuntu-22.04
-    continue-on-error: true   # same: make blocking once it has run clean
     permissions:
       contents: read
       issues: write           # audit-check opens an issue for a new advisory
