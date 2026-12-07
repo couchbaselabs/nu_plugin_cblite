@@ -142,9 +142,10 @@ jobs:
       uses: docker/metadata-action@v5
       with:
         images: ghcr.io/${{ github.repository }}
+        # On a tag {{branch}} is empty: the SHA tag is for branches only ("-<sha>" is not a valid image tag)
         tags: |
           type=ref,event=branch
-          type=sha,prefix={{branch}}-
+          type=sha,prefix={{branch}}-,enable=${{ github.ref_type == 'branch' }}
           type=raw,value=latest,enable={{is_default_branch}}
           type=semver,pattern={{version}}
           type=semver,pattern={{major}}.{{minor}}
