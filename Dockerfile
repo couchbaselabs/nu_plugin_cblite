@@ -68,5 +68,5 @@ CMD ["/usr/local/bin/nu_plugin_cbl", "--help"]
 # Labels for better container management
 LABEL org.opencontainers.image.title="Nushell Couchbase Lite Plugin" \
       org.opencontainers.image.description="A Nushell plugin for managing Couchbase Lite databases" \
-      org.opencontainers.image.vendor="ldoguin" \
+      org.opencontainers.image.vendor="couchbaselabs" \
       org.opencontainers.image.source="https://github.com/couchbaselabs/nu_plugin_cblite"
