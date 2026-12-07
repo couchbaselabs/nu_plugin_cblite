@@ -592,7 +592,7 @@ checksum = "7f8f80099a98041a3d1622845c271458a2d73e688351bf3cb999266764b81d48"
 [[package]]
 name = "couchbase_lite"
 version = "4.1.3-1"
-source = "git+https://github.com/ldoguin/couchbase-lite-rust?rev=aed8656#aed86568d4e5e6b5774c27cc5861d0f2debbd461"
+source = "git+https://github.com/ldoguin/couchbase-lite-rust?rev=da5c323#da5c3238ec67f24fbc3b0ae2c243ad3f2748c403"
 dependencies = [
  "aes-gcm",
  "bindgen 0.73.2",

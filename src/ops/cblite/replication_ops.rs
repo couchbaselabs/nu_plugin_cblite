@@ -1190,6 +1190,9 @@ impl ReplicationOperations {
     }
 
     /// Create replication configuration
+    // The struct must name the deprecated `database`, `channels` and `document_ids`; the plugin
+    // configures everything through `collections`.
+    #[allow(deprecated)]
     fn create_replication_config(
         endpoint: couchbase_lite::Endpoint,
         direction: &str,
@@ -1232,6 +1235,8 @@ impl ReplicationOperations {
     }
 
     /// Create database-to-database replication configuration
+    // See `create_replication_config`: the struct must name the deprecated fields.
+    #[allow(deprecated)]
     fn create_db_replication_config(
         _source_database: couchbase_lite::Database,
         endpoint: couchbase_lite::Endpoint,
