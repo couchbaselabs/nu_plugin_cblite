@@ -5,6 +5,8 @@
 
 A production-ready Nushell plugin for managing Couchbase Lite databases with native library bundling and comprehensive deployment support.
 
+**New here?** [why.md](why.md) explains when to use it, when not to, and what you get.
+
 ## Features
 
 - 🚀 **Self-contained binaries** with bundled native libraries
