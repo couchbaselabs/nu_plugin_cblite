@@ -1,7 +1,7 @@
 # Examples: LLMs and the plugin
 
 Couchbase Lite has no LLM inside, but it is a good local home for the data an LLM application uses.
-Seven examples show seven ways, each runnable offline:
+Eight examples show eight ways, each runnable offline:
 
 | | what it shows | needs |
 |-|-|-|
@@ -12,6 +12,7 @@ Seven examples show seven ways, each runnable offline:
 | [05-a2a/agent.nu](05-a2a/agent.nu) | **An A2A agent** (Agent2Agent protocol 1.0): an agent card, JSON-RPC `SendMessage` / `GetTask` / `ListTasks` / `CancelTask`, an input-required multi-turn exchange; an embedding model routes each message to one of two skills and searches the knowledge base and the memory of the conversation, an LLM answers with the conversation as history; tasks, knowledge and memory live in Couchbase Lite, and the knowledge and the memory are searched with vector indexes; [client.nu](05-a2a/client.nu) talks to it | enterprise plugin, Vector Search extension, http-nu |
 | [06-rag-ollama.nu](06-rag-ollama.nu) | **A RAG test with a small Ollama model**: 8 questions about a made-up product, answered with and without retrieval from a Couchbase Lite knowledge base; it checks retrieval and answers and fails below a minimum accuracy (works as a test) | enterprise plugin, Ollama (`ollama pull llama3.2:1b`) |
 | [07-machine-telemetry/telemetry.nu](07-machine-telemetry/telemetry.nu) | **Edge telemetry**: a simulated publisher, a spool file as the buffer (what mosquitto_sub -c -q 1 or an OPC UA gateway would write), a reader that writes batches with cbl doc import, one query that averages each machine and asks an ONNX model for a failure risk with PREDICTION(), a cbl watch alert on risky machines, and a time to live on the readings | enterprise plugin |
+| [08-watch/watch.nu](08-watch/watch.nu) | **Reacting to changes**: `cbl watch` on a collection, on a live query, and with a heartbeat, three watchers running as background jobs while documents are written | plugin |
 
 **Example 5 running:** a real run of the agent and its client with MiniLM and qwen2.5:7b, with the
 client and agent code on screen, the output, and the agent's request log (2 min 20 s). The same
