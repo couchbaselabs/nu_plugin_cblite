@@ -122,7 +122,7 @@ Three workflows in `.github/workflows/`:
 A newer push to a branch cancels the runs still going for the older one.
 ## Usage Examples
 
-See [examples/](examples/README.md) for ten runnable examples of using the plugin with LLM applications and edge data: semantic search with a vector index, a model called from a query with `PREDICTION()`, a chat backend served with http-nu, a benchmark of embedding models, an A2A (Agent2Agent) agent, a RAG test with a small Ollama model, and machine telemetry buffered, batch-written and scored by a model, a cbl watch example, abnormal power draw in a building, and a live dashboard.
+See [examples/](examples/README.md) for eleven runnable examples of using the plugin with LLM applications and edge data: semantic search with a vector index, a model called from a query with `PREDICTION()`, a chat backend served with http-nu, a benchmark of embedding models, an A2A (Agent2Agent) agent, a RAG test with a small Ollama model, and machine telemetry buffered, batch-written and scored by a model, a cbl watch example, abnormal power draw in a building, a live dashboard, and edge agents syncing over a local network.
 
 ### Basic Setup
 
@@ -618,6 +618,11 @@ the alert.
 ![Dashboard](docs/dashboard.png)
 
 A [100-second recording](docs/dashboard-demo.mp4) of the dashboard while [feed.nu](examples/10-dashboard/feed.nu) sends readings: press-03 starts to overheat after 30 seconds and the banner appears when its risk crosses 0.5.
+### Edge agents on a local network
+
+[examples/11-edge-agents](examples/11-edge-agents/agents.nu) runs three warehouses with no internet: each has a database, a TLS and password listener (`cbl listener start-bg --tls --username --password`) and a small agent. They sync with each other directly (`cbl replication watch` with a pinned certificate), share a request board, and a closure resolves a double claim on the same request. The three sites run on localhost in the example; on a real network they would be three machines.
+
+![Edge agents](docs/agents.gif)
 ## Known limits
 
 - **Enterprise edition.** Vector indexes, `PREDICTION()`, the model commands and the embedders need

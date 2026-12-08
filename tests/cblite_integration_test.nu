@@ -1150,6 +1150,8 @@ def test_secure_listener [] {
         {command: { cbm-env register cbl sec_p3 $dir }, message: "Register peer 3"},
         {command: { cbm-env register cbl sec_p5 $dir }, message: "Register peer 5"},
         {command: { cbm-env register cbl sec_p6 $dir }, message: "Register peer 6"},
+        {command: { cbm-env register cbl sec_w1 $dir }, message: "Register watch peer 1"},
+        {command: { cbm-env register cbl sec_w2 $dir }, message: "Register watch peer 2"},
         {command: { cbl doc upsert hub_doc {id: "hub_doc", from: "hub"} -d sec_hub --path $dir -s _default -c _default }, message: "Seed the hub"},
         {command: {
             let bad = [
@@ -1183,6 +1185,11 @@ def test_secure_listener [] {
             sleep 6sec
             expect_eq (peer_has_hub_doc $dir sec_p2) false "a wrong password is refused"
             expect_eq (peer_has_hub_doc $dir sec_p3) false "an unknown certificate is refused"
+            # `cbl replication watch` takes the same flags: it used to ignore --pinned-cert and --trusted-certs
+            cbl replication watch $url "_default._default" -d both --name sec_w1 --db-path $dir --pinned-cert $hub_cert --target-username peer --target-password s3cret | ignore
+            expect_eq (peer_has_hub_doc $dir sec_w1) true "replication watch with the pinned certificate replicates"
+            try { cbl replication watch $url "_default._default" -d both --name sec_w2 --db-path $dir --target-username peer --target-password s3cret | ignore }
+            expect_eq (peer_has_hub_doc $dir sec_w2) false "replication watch without the certificate is refused"
             "the secured listener only serves the right peer"
         }, message: "A TLS listener with a password serves only the right peer"},
         {command: {

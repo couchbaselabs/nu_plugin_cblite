@@ -414,8 +414,8 @@ impl ReplicationOperations {
         target_url: Option<String>,
         target_username: Option<String>,
         target_password: Option<String>,
-        _pinned_cert: Option<String>,
-        _trusted_certs: Option<Vec<String>>,
+        pinned_cert: Option<String>,
+        trusted_certs: Option<Vec<String>>,
         accept_self_signed: bool,
         client_cert: Option<ClientCertFiles>,
         conflict: Option<crate::conflict::ConflictChoice>,
@@ -494,7 +494,36 @@ impl ReplicationOperations {
             } else {
                 None
             };
-            (endpoint, url_str, auth, None, None, accept_self_signed)
+            // Certificates given as flags (relative paths are relative to the directory the user is in)
+            let pinned_cert_data = match pinned_cert {
+                Some(cert_path) => Some(Self::load_certificate(&crate::paths::resolve_path(
+                    engine, &cert_path,
+                ))?),
+                None => None,
+            };
+            let trusted_certs_data = match trusted_certs {
+                Some(cert_paths) => {
+                    let cert_paths: Vec<String> = cert_paths
+                        .iter()
+                        .map(|p| crate::paths::resolve_path(engine, p))
+                        .collect();
+                    Some(
+                        Self::load_trusted_certificates(&cert_paths)?
+                            .into_iter()
+                            .flatten()
+                            .collect::<Vec<u8>>(),
+                    )
+                }
+                None => None,
+            };
+            (
+                endpoint,
+                url_str,
+                auth,
+                pinned_cert_data,
+                trusted_certs_data,
+                accept_self_signed,
+            )
         } else {
             let sync_info = if let Some(t) = target_name {
                 Self::get_sync_info(context, t.as_str())?
