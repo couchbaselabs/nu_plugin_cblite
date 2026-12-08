@@ -616,6 +616,8 @@ the alert.
 [examples/10-dashboard](examples/10-dashboard/dashboard.nu) serves a live dashboard for it with http-nu. A cbl watch --query over the scores is pushed to the browser as Server-Sent Events, so the page updates when a score changes, with no polling (--heartbeat lets the watcher notice that the browser has gone):
 
 ![Dashboard](docs/dashboard.png)
+
+A [100-second recording](docs/dashboard-demo.mp4) of the dashboard while [feed.nu](examples/10-dashboard/feed.nu) sends readings: press-03 starts to overheat after 30 seconds and the banner appears when its risk crosses 0.5.
 ## Known limits
 
 - **Enterprise edition.** Vector indexes, `PREDICTION()`, the model commands and the embedders need

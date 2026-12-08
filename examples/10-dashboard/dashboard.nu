@@ -37,7 +37,6 @@ cbm-env register cbl dash $dir | ignore
 cbm-env use cbl dash | ignore
 cbl collection create plant readings | ignore
 cbl collection create plant scores | ignore
-cbl prediction register machine_risk --onnx $model | ignore
 
 # --- The page -----------------------------------------------------------------------------------
 
@@ -74,8 +73,15 @@ src.addEventListener("scores", e => {
 
 # --- Scoring ------------------------------------------------------------------------------------
 
+# nushell unloads a plugin that has been idle for a few seconds, and a registered model lives in the
+# plugin process: so the model is registered again before each use (a no-op when it is still there).
+def ensure-model [] {
+    try { cbl prediction register machine_risk --onnx $model | ignore }
+}
+
 # Stores a batch of readings, then scores each machine on its last 30 seconds.
 def ingest [readings: list] {
+    ensure-model
     $readings | each { |r| $r | insert id $"($r.machine)-($r.ts)" } | cbl doc import -d dash --path $dir -s plant -c readings | ignore
     let cut = (($readings | get ts | math max) - 30)
     let scores = (cbl query $"SELECT machine, AVG\(temp\) AS temp_avg, AVG\(vib\) AS vib_avg, PREDICTION\(machine_risk, {'input': [AVG\(temp\), AVG\(vib\), MAX\(vib\)]}\).score AS risk FROM plant.readings WHERE ts > ($cut) GROUP BY machine" -d dash --path $dir)
