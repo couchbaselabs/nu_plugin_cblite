@@ -122,7 +122,7 @@ Three workflows in `.github/workflows/`:
 A newer push to a branch cancels the runs still going for the older one.
 ## Usage Examples
 
-See [examples/](examples/README.md) for seven runnable examples of using the plugin with LLM applications and edge data: semantic search with a vector index, a model called from a query with `PREDICTION()`, a chat backend served with http-nu, a benchmark of embedding models, an A2A (Agent2Agent) agent, a RAG test with a small Ollama model, and machine telemetry buffered, batch-written and scored by a model.
+See [examples/](examples/README.md) for nine runnable examples of using the plugin with LLM applications and edge data: semantic search with a vector index, a model called from a query with `PREDICTION()`, a chat backend served with http-nu, a benchmark of embedding models, an A2A (Agent2Agent) agent, a RAG test with a small Ollama model, and machine telemetry buffered, batch-written and scored by a model, a cbl watch example, and abnormal power draw in a building.
 
 ### Basic Setup
 

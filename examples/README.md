@@ -1,7 +1,7 @@
 # Examples: LLMs and the plugin
 
 Couchbase Lite has no LLM inside, but it is a good local home for the data an LLM application uses.
-Eight examples show eight ways, each runnable offline:
+Nine examples show nine ways, each runnable offline:
 
 | | what it shows | needs |
 |-|-|-|
@@ -13,6 +13,7 @@ Eight examples show eight ways, each runnable offline:
 | [06-rag-ollama.nu](06-rag-ollama.nu) | **A RAG test with a small Ollama model**: 8 questions about a made-up product, answered with and without retrieval from a Couchbase Lite knowledge base; it checks retrieval and answers and fails below a minimum accuracy (works as a test) | enterprise plugin, Ollama (`ollama pull llama3.2:1b`) |
 | [07-machine-telemetry/telemetry.nu](07-machine-telemetry/telemetry.nu) | **Edge telemetry**: a simulated publisher, a spool file as the buffer (what mosquitto_sub -c -q 1 or an OPC UA gateway would write), a reader that writes batches with cbl doc import, one query that averages each machine and asks an ONNX model for a failure risk with PREDICTION(), a cbl watch alert on risky machines, and a time to live on the readings | enterprise plugin |
 | [08-watch/watch.nu](08-watch/watch.nu) | **Reacting to changes**: `cbl watch` on a collection, on a live query, and with a heartbeat, three watchers running as background jobs while documents are written | plugin |
+| [09-building-energy/energy.nu](09-building-energy/energy.nu) | **Abnormal power draw in a building**: meter readings buffered in a spool file and written in batches, each meter's recent draw compared with its usual one, an ONNX model that scores the comparison (so a big meter and a small one need no separate thresholds), and a `cbl watch` alert on the anomalous ones; | enterprise plugin |
 
 **Example 5 running:** a real run of the agent and its client with MiniLM and qwen2.5:7b, with the
 client and agent code on screen, the output, and the agent's request log (2 min 20 s). The same
