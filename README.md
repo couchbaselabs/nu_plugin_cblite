@@ -122,7 +122,7 @@ Three workflows in `.github/workflows/`:
 A newer push to a branch cancels the runs still going for the older one.
 ## Usage Examples
 
-See [examples/](examples/README.md) for six runnable examples of using the plugin with LLM applications: semantic search with a vector index, a model called from a query with `PREDICTION()`, a chat backend served with http-nu, a benchmark of embedding models, an A2A (Agent2Agent) agent, and a RAG test with a small Ollama model.
+See [examples/](examples/README.md) for seven runnable examples of using the plugin with LLM applications and edge data: semantic search with a vector index, a model called from a query with `PREDICTION()`, a chat backend served with http-nu, a benchmark of embedding models, an A2A (Agent2Agent) agent, a RAG test with a small Ollama model, and machine telemetry buffered, batch-written and scored by a model.
 
 ### Basic Setup
 
@@ -590,6 +590,28 @@ on yours.
 
 The MediaPipe model is small and fast but ranks poorly: use it to try things out, not for search.
 
+### Writing readings in batches
+
+Measured on the same machine with the release build, in a database on local disk (the first figure is
+the best run, the second a slower one; yours will differ). `cbl doc import` writes a whole list in one
+transaction; `cbl doc upsert` is one call, and one transaction, per document.
+
+| what | time | rate |
+|-|-|-|
+| `cbl doc import`, 10,000 readings in one batch | 0.22 to 0.6 s | 17,000 to 46,000 docs/s |
+| `cbl doc import`, 100 readings | 3 to 8 ms | 12,000 to 35,000 docs/s |
+| `cbl doc upsert`, one reading per call | about 0.5 ms each | about 2,000 docs/s |
+| `cbl doc set-expiration`, one document per call | 0.55 to 1.4 ms each | |
+| an aggregate query (`AVG`, `MAX`, `GROUP BY`) over 11,000 readings | about 11 ms | |
+
+So batch what comes in (a few hundred readings a second is nothing, ten thousand a second needs batches),
+and give readings a time to live in a pass of their own rather than per reading as they arrive.
+[examples/07-machine-telemetry](examples/07-machine-telemetry/telemetry.nu) does all of this: a spool
+file buffers the readings (as `mosquitto_sub -c -q 1` would), a reader writes them in batches, one query
+averages each machine's last 30 seconds and asks an ONNX model for a failure risk, and `cbl watch` raises
+the alert.
+
+![Machine telemetry](docs/telemetry.gif)
 ## Known limits
 
 - **Enterprise edition.** Vector indexes, `PREDICTION()`, the model commands and the embedders need

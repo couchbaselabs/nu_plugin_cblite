@@ -374,6 +374,49 @@ def test_fts [] {
 
     exec_commands "test_fts" $commands
 }
+# Test 27: the pipeline of examples/07-machine-telemetry: a batch of readings written with one
+# `cbl doc import`, an aggregate query that calls a model inside the query, and a time to live.
+def test_telemetry [] {
+    print "\n🧪 27 Testing the telemetry pipeline (batch import, aggregate PREDICTION())..."
+
+    let model = "../examples/07-machine-telemetry/model.onnx"
+    # 60 readings: press-a stays cool, press-b is hot and shakes. risk = sigmoid(temp*0.08 + vib_avg*0.9 + vib_max*0.3 - 9)
+    let rows = (0..<60 | each { |i|
+        let hot = ($i mod 2) == 1
+        {id: $"tele-($i)", machine: (if $hot { "press-b" } else { "press-a" }), ts: $i, temp: (if $hot { 85.0 } else { 65.0 }), vib: (if $hot { 3.5 } else { 1.0 })}
+    })
+    let q = 'SELECT machine, PREDICTION(tele_risk, {"input": [AVG(temp), AVG(vib), MAX(vib)]}).score AS risk FROM rag.documentation WHERE META().id LIKE "tele-%" GROUP BY machine ORDER BY machine'
+
+    let commands = [
+        {command: { cbl prediction register tele_risk --onnx $model | ignore }, message: "Register the risk model"},
+        {command: {
+            let before = (cbl query 'SELECT COUNT(*) AS n FROM rag.documentation' -d $test_db_name | get n)
+            $rows | cbl doc import -d $test_db_name -s rag -c documentation | ignore
+            let after = (cbl query 'SELECT COUNT(*) AS n FROM rag.documentation' -d $test_db_name | get n)
+            expect_eq ($after - $before) 60 "the readings stored by one batch"
+            "imported"
+        }, message: "Store 60 readings with one batch"},
+        {command: {
+            let r = (cbl query $q -d $test_db_name)
+            expect_eq ($r | length) 2 "one row per machine"
+            expect_eq ($r.0.risk | math round --precision 2) 0.07 "the risk of the cool machine"
+            expect_eq ($r.1.risk | math round --precision 2) 0.88 "the risk of the hot machine"
+            $r
+        }, message: "One query: averages per machine and the model's risk"},
+        {command: { cbl doc set-expiration tele-1 1h -d $test_db_name -s rag -c documentation }, message: "Give a reading a time to live"},
+        {command: {
+            let e = (cbl doc get-expiration tele-1 -d $test_db_name -s rag -c documentation)
+            if ($e | is-empty) { error make {msg: "expected an expiration time"} }
+            $e
+        }, message: "The time to live is stored"},
+        {command: {
+            for i in 0..<60 { cbl doc remove $"tele-($i)" -d $test_db_name -s rag -c documentation | ignore }
+            cbl prediction unregister tele_risk | ignore
+        }, message: "Clean up"},
+    ]
+
+    exec_commands "test_telemetry" $commands
+}
 # Test 13: Blob operations
 def test_blob_operations [] {
     print "\n🧪 13 Testing blob operations..."
@@ -1553,6 +1596,7 @@ let tests = [
     { test_expiration_operations },
     { test_watch },
     { test_fts },
+    { test_telemetry },
     { test_blob_operations },
     { test_replication_registry },
     { test_p2p_listener },
