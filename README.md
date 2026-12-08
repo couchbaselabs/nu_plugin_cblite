@@ -623,6 +623,8 @@ A [100-second recording](docs/dashboard-demo.mp4) of the dashboard while [feed.n
 [examples/11-edge-agents](examples/11-edge-agents/agents.nu) runs three warehouses with no internet: each has a database, a TLS and password listener (`cbl listener start-bg --tls --username --password`) and a small agent. They sync with each other directly (`cbl replication watch` with a pinned certificate), share a request board, and a closure resolves a double claim on the same request. The three sites run on localhost in the example; on a real network they would be three machines.
 
 ![Edge agents](docs/agents.gif)
+
+A [narrated 2-minute walkthrough](docs/edge-agents-demo.mp4) explains each step (synthetic voice, with subtitles).
 ## Known limits
 
 - **Enterprise edition.** Vector indexes, `PREDICTION()`, the model commands and the embedders need
