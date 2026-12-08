@@ -1,7 +1,7 @@
 # Examples: LLMs and the plugin
 
 Couchbase Lite has no LLM inside, but it is a good local home for the data an LLM application uses.
-Nine examples show nine ways, each runnable offline:
+Ten examples show ten ways, each runnable offline:
 
 | | what it shows | needs |
 |-|-|-|

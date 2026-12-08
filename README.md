@@ -122,7 +122,7 @@ Three workflows in `.github/workflows/`:
 A newer push to a branch cancels the runs still going for the older one.
 ## Usage Examples
 
-See [examples/](examples/README.md) for nine runnable examples of using the plugin with LLM applications and edge data: semantic search with a vector index, a model called from a query with `PREDICTION()`, a chat backend served with http-nu, a benchmark of embedding models, an A2A (Agent2Agent) agent, a RAG test with a small Ollama model, and machine telemetry buffered, batch-written and scored by a model, a cbl watch example, and abnormal power draw in a building.
+See [examples/](examples/README.md) for ten runnable examples of using the plugin with LLM applications and edge data: semantic search with a vector index, a model called from a query with `PREDICTION()`, a chat backend served with http-nu, a benchmark of embedding models, an A2A (Agent2Agent) agent, a RAG test with a small Ollama model, and machine telemetry buffered, batch-written and scored by a model, a cbl watch example, abnormal power draw in a building, and a live dashboard.
 
 ### Basic Setup
 
@@ -612,6 +612,10 @@ averages each machine's last 30 seconds and asks an ONNX model for a failure ris
 the alert.
 
 ![Machine telemetry](docs/telemetry.gif)
+
+[examples/10-dashboard](examples/10-dashboard/dashboard.nu) serves a live dashboard for it with http-nu. A cbl watch --query over the scores is pushed to the browser as Server-Sent Events, so the page updates when a score changes, with no polling (--heartbeat lets the watcher notice that the browser has gone):
+
+![Dashboard](docs/dashboard.png)
 ## Known limits
 
 - **Enterprise edition.** Vector indexes, `PREDICTION()`, the model commands and the embedders need
