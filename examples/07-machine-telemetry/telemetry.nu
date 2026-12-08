@@ -84,11 +84,13 @@ def score [now: int, window: int] {
 }
 
 # --- 5. The alert agent: a live query over the scores, running in the background. --------------------
-let alerts = ($dir | path join "alerts.log")
-"" | save $alerts
 job spawn {
     cbl watch -s plant -c scores --max-events 4 --timeout 60sec --query 'SELECT machine, risk FROM plant.scores WHERE risk > 0.5'
-        | each { |e| if $e.type == "results" { $"($e | to json --raw)\n" | save --append $alerts } }
+        | each { |e|
+            if $e.type == "results" {
+                for r in $e.rows { print $"(ansi red_bold)ALERT(ansi reset) alert agent: ($r.machine) failure risk ($r.risk), schedule maintenance" }
+            }
+        }
         | ignore
 } | ignore
 
@@ -114,10 +116,6 @@ for c in 1..3 {
 let ids = (cbl query -s plant -c readings 'SELECT META().id AS id FROM plant.readings' | get id)
 for id in $ids { cbl doc set-expiration $id 1hr -s plant -c readings | ignore }
 print $"\n(ansi green)retention:(ansi reset) ($ids | length) readings will expire in 1 hour, scores are kept"
-
-# --- What the alert agent saw. -----------------------------------------------------------------------
-print $"\n(ansi green)alerts:(ansi reset)"
-print (open --raw $alerts | lines | where { $in | is-not-empty } | each { from json } | each { |e| $e.rows } | flatten)
 
 cbl prediction unregister machine_risk | ignore
 cbm close | ignore
