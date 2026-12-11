@@ -98,6 +98,10 @@ library travels with the binary, and there is a container image.
   (`AVG(CASE ...)`) hung a query during testing; [example 9](examples/09-building-energy/energy.nu)
   works around it.
 
+## Building one with an AI agent
+
+The edge-agent skill for coding agents (Claude Code) lives in its own repository, so that it can change without a plugin release. It interviews you, starts from [examples/12-agent-template](examples/12-agent-template/agent.nu) and the closest example, and checks the result against the pitfalls found while building the examples.
+
 ## Which example to start with
 
 | You want to see | Start with |
