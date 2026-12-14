@@ -1,7 +1,8 @@
-# Examples: LLMs and the plugin
+#| [13-tui/plant.nu](13-tui/plant.nu) | **A live terminal UI** with nushell's `tui` commands: two `cbl watch` live queries push into a machines table (current state, via a job mailbox and the `--refresh` hook) and an event log (only what changed, via `generate`); buttons write a fault flag the plant job reads, so you see click, document, new score, live query, screen. `--snapshot` paints it without a terminal | enterprise plugin, nushell 0.117 |
+ Examples: LLMs and the plugin
 
 Couchbase Lite has no LLM inside, but it is a good local home for the data an LLM application uses.
-Twelve examples show twelve ways, each runnable offline:
+Thirteen examples show thirteen ways, each runnable offline:
 
 | | what it shows | needs |
 |-|-|-|
