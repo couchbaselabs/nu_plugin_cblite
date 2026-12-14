@@ -1,5 +1,4 @@
-#| [13-tui/plant.nu](13-tui/plant.nu) | **A live terminal UI** with nushell's `tui` commands: two `cbl watch` live queries push into a machines table (current state, via a job mailbox and the `--refresh` hook) and an event log (only what changed, via `generate`); buttons write a fault flag the plant job reads, so you see click, document, new score, live query, screen. `--snapshot` paints it without a terminal | enterprise plugin, nushell 0.117 |
- Examples: LLMs and the plugin
+# Examples: LLMs and the plugin
 
 Couchbase Lite has no LLM inside, but it is a good local home for the data an LLM application uses.
 Thirteen examples show thirteen ways, each runnable offline:
@@ -15,6 +14,10 @@ Thirteen examples show thirteen ways, each runnable offline:
 | [07-machine-telemetry/telemetry.nu](07-machine-telemetry/telemetry.nu) | **Edge telemetry**: a simulated publisher, a spool file as the buffer (what mosquitto_sub -c -q 1 or an OPC UA gateway would write), a reader that writes batches with cbl doc import, one query that averages each machine and asks an ONNX model for a failure risk with PREDICTION(), a cbl watch alert on risky machines, and a time to live on the readings | enterprise plugin |
 | [08-watch/watch.nu](08-watch/watch.nu) | **Reacting to changes**: `cbl watch` on a collection, on a live query, and with a heartbeat, three watchers running as background jobs while documents are written | plugin |
 | [09-building-energy/energy.nu](09-building-energy/energy.nu) | **Abnormal power draw in a building**: meter readings buffered in a spool file and written in batches, each meter's recent draw compared with its usual one, an ONNX model that scores the comparison (so a big meter and a small one need no separate thresholds), and a `cbl watch` alert on the anomalous ones; | enterprise plugin |
+| [10-dashboard/dashboard.nu](10-dashboard/dashboard.nu) | **A live dashboard** served by http-nu and fed by a `cbl watch` live query over server-sent events: readings are posted, scored inside the query, and the page updates with no polling | enterprise plugin, http-nu 0.19 |
+| [11-edge-agents/agents.nu](11-edge-agents/agents.nu) | **Edge agents in three warehouses** that sync over a local network only (TLS listeners, pinned certificates, a conflict closure): a risky SKU is requested, the site with the most spare stock wins the claim and ships | enterprise plugin |
+| [12-agent-template/agent.nu](12-agent-template/agent.nu) | **A starting point for your own edge agent**: a single-site loop (simulated sensor, spool, one batch write, an aggregate query that calls a model, a task document, a `cbl watch` alert), with the parts to change marked | enterprise plugin |
+| [13-tui/plant.nu](13-tui/plant.nu) | **A live terminal UI** with nushell's `tui` commands: two `cbl watch` live queries push into a machines table (current state, through a job mailbox and the `--refresh` hook) and an event log (only what changed, through `generate`); buttons write a fault flag the plant job reads. `--snapshot` paints it without a terminal | enterprise plugin, nushell 0.117 |
 
 **Example 5 running:** a real run of the agent and its client with MiniLM and qwen2.5:7b, with the
 client and agent code on screen, the output, and the agent's request log (2 min 20 s). The same
